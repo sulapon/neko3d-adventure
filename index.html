@@ -7164,18 +7164,24 @@ function roll(){
   sfx('roll');
   if(P.passRoll) playerHp=Math.min(maxHp(), playerHp+rollHeal());
 }
-function heavyStart(){ if(!G.ready||rolling||attacking||heavyLock>0) return; heavyOn=true; chargeT=0; }
-function heavyRelease(){
-  if(!heavyOn) return;
-  lastAtkAt=performance.now()*0.001;
-  heavyOn=false;
-  if(chargeT<0.35){ chargeT=0; attack(); return; }   // 點一下＝普通攻擊
+let heavyPending=false;
+// 允許在攻擊動作中就先開始蓄力（不再因 attacking 而失效）
+function heavyStart(){ if(!G.ready||rolling||heavyLock>0) return; heavyOn=true; chargeT=0; }
+function doHeavy(){
   faceNearest(12.0);
   curAtkMul=2.4; curRange=3.4; curKb=1.30;
   startHit(3, 2.4, 3.4, 1.30, 1.15, 0.30, 0.75);
   heavyLock=1.15; G.heavy=(G.heavy||0)+1;
   sfx('heavy');
   chargeT=0;
+}
+function heavyRelease(){
+  if(!heavyOn) return;
+  lastAtkAt=performance.now()*0.001;
+  heavyOn=false;
+  if(chargeT<0.35){ chargeT=0; attack(); return; }   // 點一下＝普通攻擊
+  if(attacking){ heavyPending=true; chargeT=0; return; }  // 這一擊還沒打完 → 排隊，打完立刻放重擊
+  doHeavy();
 }
 // 對單一怪物結算傷害（可樂命中 / 爆炸共用）
 function dealDamage(m, mul, kb, fromX, fromZ){
@@ -7766,7 +7772,8 @@ function tick(){
     if(attackT>atkHitT&&!didHit){didHit=true; throwCola(curAtkMul, curAtkMul>=1.8);}
     if(attackT>atkDur){
       attacking=false; comboT=0.72;
-      if(queued){ queued=false; attack(); }
+      if(heavyPending){ heavyPending=false; doHeavy(); }
+      else if(queued){ queued=false; attack(); }
       else if(!rolling) play(mag>0.05?(running?'Run':'Walk'):'Idle',.2);
     }
   }else if(comboT>0){
