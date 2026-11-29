@@ -6265,7 +6265,7 @@ const SHOP_ITEMS=[
   {k:'pierce', name:'可樂穿透 +1 隻', base:240, max:MAX_LV, lvl:()=>P.upPierce, buy:()=>{ P.upPierce++; }},
   {k:'rate',   name:'攻速 +1.4%',    base:185, max:MAX_LV, lvl:()=>P.upRate, buy:()=>{ P.upRate++; }},
   {k:'range',  name:'射程 +1.8%',    base:155, max:MAX_LV, lvl:()=>P.upRange, buy:()=>{ P.upRange++; }},
-  {k:'chain',  name:'可樂連鎖 +1 跳', base:280, max:MAX_LV, lvl:()=>P.upChain, buy:()=>{ P.upChain++; }},
+  {k:'critDmg', name:'爆擊傷害 +10%', base:280, max:MAX_LV, lvl:()=>P.upCritDmg, buy:()=>{ P.upCritDmg++; }},
   {k:'heal',   name:'補血技能 +6 血', base:200, max:MAX_LV, lvl:()=>P.upHeal, buy:()=>{ P.upHeal++; }},
 ];
 // 價格曲線：base × 1.10^等級（比原本 1.085 陡，滿級約 base×13780）
@@ -6378,7 +6378,7 @@ function renderDiffs(){
   });
 }
 function startNewGame(k){
-  Object.assign(P,{level:1,exp:0,coins:0,best:1,upAtk:0,upHp:0,upSpd:0,upPierce:0,upRate:0,upRange:0,upChain:0,
+  Object.assign(P,{level:1,exp:0,coins:0,best:1,upAtk:0,upHp:0,upSpd:0,upPierce:0,upRate:0,upRange:0,upCritDmg:0,
     passCrit:0,passVamp:0,passRoll:0,passCoin:0,upHeal:0,weapon:0,diff:k,farmOn:false,farmWave:1,farmMode:'repeat'});
   FARM.on=false; FARM.wave=1; FARM.mode='repeat'; renderFarm();
   playerHp=maxHp(); comboCount=0; comboTimer=0;
@@ -6553,12 +6553,12 @@ function waveExpMul(n){ const t=waveTier(n); return 1 + 0.018*Math.pow(t,1.05); 
 function diff(){ return DIFFS.find(d=>d.k===P.diff) || DIFFS[0]; }
 const P={level:1, exp:0, coins:0, best:1, upAtk:0, upHp:0, upSpd:0,
          passCrit:0, passVamp:0, passRoll:0, passCoin:0, weapon:0, diff:'normal',
-         upPierce:0, upRate:0, upRange:0, upChain:0, upHeal:0};
+         upPierce:0, upRate:0, upRange:0, upCritDmg:0, upHeal:0};
 // ---- 100 級養成：每級數值（滿級效果）----
 function pierceN(){ return P.upPierce||0; }                              // 滿級 100 穿透
 function atkRateMul(){ return 1 + (P.upRate||0)*0.014; }                 // 滿級 +140%
 function rangeMul(){ return 1 + (P.upRange||0)*0.018; }                  // 滿級 +180%
-function chainN(){ return P.upChain||0; }                                // 滿級 100 跳
+function critMul(){ return 2 + (P.upCritDmg||0)*0.10; }                  // 爆擊傷害：基礎 2 倍，每級 +10%（滿級 12 倍）
 function maxHp(){ return Math.round(100 + P.upHp*12 + (P.level-1)*9); }  // 滿級 +1200
 function atkDmg(){ return +(1 + P.upAtk*0.25 + (P.level-1)*0.20 + (P.weapon||0)*0.4).toFixed(2); } // 滿級 +25
 function spdBonus(){ return P.upSpd*0.035; }                             // 滿級 +3.5
@@ -6939,7 +6939,7 @@ function nearestLivingDist(){
 function farmNextWave(){ return (FARM.on && FARM.mode==='repeat') ? FARM.wave : WAVE.n+1; }
 // ---- 死亡懲罰：金幣歸零、等級 -1、所有技能 -1 級、回到本關第一波 ----
 const DEATH_SKILLS=['upAtk','upHp','upSpd','passCrit','passVamp','passRoll','passCoin',
-                    'upPierce','upRate','upRange','upChain','upHeal'];
+                    'upPierce','upRate','upRange','upCritDmg','upHeal'];
 function doDeath(){
   const lostCoins=P.coins;
   let dropped=0;
@@ -7495,7 +7495,7 @@ function dealDamage(m, mul, kb, fromX, fromZ){
   if(!m || m.state!=='chase') return 0;
   let dmg=atkDmg()*mul*(1+comboBonus());
   const crit=Math.random()<critChance();
-  if(crit) dmg*=2;
+  if(crit) dmg*=critMul();
   if(m.affix==='armor') dmg*=0.7;
   dmg=+dmg.toFixed(2);
   m.hp=+(m.hp-dmg).toFixed(2); G.hits=(G.hits||0)+1;
@@ -7913,22 +7913,6 @@ function updateColas(dt){
         }else{
           dealDamage(m, c.mul, curKb, cx, cz);
           c.hitSet.push(m);
-          // 連鎖：從命中點再丟出一瓶 ZERO 可樂砸下一隻
-          if(chainN()>0 && m.state==='chase'){
-            const used=[m];
-            let nxt=null, nd=6.5;
-            monsters.forEach(o=>{
-              if(o.state!=='chase'||used.indexOf(o)>=0) return;
-              const d2=Math.hypot(o.root.position.x-m.root.position.x,
-                                  o.root.position.z-m.root.position.z);
-              if(d2<nd){ nd=d2; nxt=o; }
-            });
-            if(nxt){
-              used.push(nxt);
-              const from=new THREE.Vector3(m.root.position.x, m.root.position.y+1.0, m.root.position.z);
-              throwBottle(from, nxt, c.mul*0.45, chainN()-1, used);
-            }
-          }
           // 穿透：還有次數就繼續飛
           if(c.hitSet.length > c.pierce) done=true;
         }
@@ -7965,7 +7949,7 @@ function hitCheck(){
     if(dist<curRange && (dx*fx+dz*fz)/Math.max(dist,.001)>0.15){
       let dmg=atkDmg()*curAtkMul*(1+comboBonus());
       const crit=Math.random()<critChance();
-      if(crit) dmg*=2;
+      if(crit) dmg*=critMul();
       if(m.affix==='armor') dmg*=0.7;
       dmg=+dmg.toFixed(2);
       m.hp=+(m.hp-dmg).toFixed(2); G.hits=(G.hits||0)+1;
@@ -8147,7 +8131,7 @@ function tick(){
             c.mesh.visible, c.mesh.parent? 'in-scene':'no-parent'];});
   G.attack=()=>{ throwCola(1,false); return 1; };
   G.heavyThrow=()=>{ faceNearest(12.0*rangeMul()); throwCola(2.4,true); return 1; };
-  G.skills=()=>({pierce:pierceN(), rate:+atkRateMul().toFixed(2), range:+rangeMul().toFixed(2), chain:chainN()});
+  G.skills=()=>({pierce:pierceN(), rate:+atkRateMul().toFixed(2), range:+rangeMul().toFixed(2), critDmg:+critMul().toFixed(2)});
   G.setSkill=(k,n)=>{ P[k]=n; return G.skills(); };
   G.bolts=()=>bolts.length;
   G.setAutoCam=(v)=>{ setAutoCam(v); return autoCam; };
