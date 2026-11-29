@@ -6901,18 +6901,19 @@ let atkHeld=false;
 function atkDown(e){ if(e&&e.preventDefault)e.preventDefault(); atkHeld=true; attack(); }
 function atkUp(){ atkHeld=false; }
 // ---- 自動攻擊 + 速度（×1／×2／×3／×5）----
-let autoAtk=false, autoSpd=1;
+let autoAtk=false, autoSpd=1;   // autoSpd 現為「遊戲整體速度」
 const autoBtnEl=document.getElementById('autoBtn'), autoSpdEl=document.getElementById('autoSpd');
 function setAutoAtk(on){
   autoAtk=!!on;
   autoBtnEl.classList.toggle('on',autoAtk);
-  toast(autoAtk?('自動攻擊：開　速度 ×'+autoSpd):'自動攻擊：關');
+  toast(autoAtk?('自動攻擊：開　遊戲速度 ×'+autoSpd):'自動攻擊：關');
 }
+// 遊戲整體速度（含怪物走路／攻擊、玩家動作、投擲物、冷卻）
 function cycleAutoSpd(){
-  const cyc=[1,2,3,5];
+  const cyc=[1,2,3];
   autoSpd=cyc[(cyc.indexOf(autoSpd)+1)%cyc.length];
   autoSpdEl.textContent='×'+autoSpd;
-  toast('自動攻擊速度 ×'+autoSpd);
+  toast('遊戲速度 ×'+autoSpd);
 }
 autoBtnEl.addEventListener('pointerdown',e=>{ e.preventDefault(); setAutoAtk(!autoAtk); });
 autoSpdEl.addEventListener('pointerdown',e=>{ e.preventDefault(); cycleAutoSpd(); });
@@ -7765,7 +7766,8 @@ function lerpAngle(a,b,t){
 
 function tick(){
   requestAnimationFrame(tick);
-  const dt=Math.min(clock.getDelta(),.1);
+  const dtRaw=Math.min(clock.getDelta(),.1);
+  const dt=dtRaw*autoSpd;   // 遊戲整體速度倍率（×1／×2／×3，怪物與玩家同步加快）
   if(paused || G.gated){ renderer.render(scene,camera); return; }   // 暫停 / 未全屏橫屏 → 凍結
   if(hitStop>0){ hitStop-=dt; renderer.render(scene,camera); return; }   // 命中停頓
   G.frames++;
@@ -7799,8 +7801,7 @@ function tick(){
   if(attacking){
     attackT+=dt;
     if(attackT>atkHitT&&!didHit){didHit=true; throwCola(curAtkMul, curAtkMul>=1.8);}
-    const atkDurNow = atkDur/(autoAtk?autoSpd:1);
-    if(attackT>atkDurNow){
+    if(attackT>atkDur){
       attacking=false; comboT=0.72;
       if(heavyPending){ heavyPending=false; doHeavy(); }
       else if(queued){ queued=false; attack(); }
@@ -7812,9 +7813,8 @@ function tick(){
   }
   // 按住攻擊鍵 → 上一擊結束立刻接下一擊（連擊）
   if(atkHeld && !attacking && !heavyOn && !rolling && G.ready) attack();
-  // 自動攻擊：持續對最近怪物丟可樂（速度 ×1／2／3／5 縮短出招間隔並加快動作）
+  // 自動攻擊：持續對最近怪物丟可樂（速度由全域 gameSpd 決定）
   if(autoAtk && !attacking && !heavyOn && !rolling && G.ready && !paused && !G.gated && playerHp>0) attack();
-  if(mixer) mixer.timeScale = (attacking&&autoAtk) ? autoSpd : 1;
 
   // 相機相對方向：fwd 是「鏡頭往角色看」的平面方向，right = fwd × up
   // 相機在 -Z 看 +Z 時，right 會是 -X，所以不能直接拿世界 X 當左右（那會左右顛倒）
@@ -7866,6 +7866,7 @@ function tick(){
   G.setAutoAtk=on=>{ setAutoAtk(on); return autoAtk; };
   G.cycleAutoSpd=()=>{ cycleAutoSpd(); return autoSpd; };
   G.autoState=()=>({on:autoAtk, spd:autoSpd, cls:autoBtnEl.className, txt:autoSpdEl.textContent});
+  G.gameSpd=()=>autoSpd;
   G.killPlayer=()=>{ playerHp=1; damagePlayer(999,{x:0,z:0}); return 1; };
   G.charge=()=>({on:!!heavyOn, t:+(chargeT||0).toFixed(3), pct:+(Math.min(1,(chargeT||0)/0.35)*100).toFixed(0)});
   G.camState=()=>({yaw:+CAM.yaw.toFixed(2), auto:autoCam, facing:+player.rotation.y.toFixed(2),
