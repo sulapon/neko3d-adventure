@@ -6558,7 +6558,7 @@ function updateShots(dt){
     s.mesh.position.x+=s.vx*dt; s.mesh.position.z+=s.vz*dt;
     const d=Math.hypot(s.mesh.position.x-player.position.x, s.mesh.position.z-player.position.z);
     let done=false;
-    if(d<(s.orb?0.95:0.75)){ damagePlayer(s.dmg, s.mesh.position); done=true; }
+    if(d<(s.orb?0.95:0.75)){ damagePlayer(s.dmg, s.mesh.position, s); done=true; }
     if(s.t>(s.life||2.6)) done=true;
     if(done){ scene.remove(s.mesh); shots.splice(i,1); }
   }
@@ -6858,11 +6858,18 @@ function doDeath(){
     startWave(stageStart);
   }, 2600);
 }
-function damagePlayer(v,from){
+const _hurtAt=new WeakMap();     // 每個來源（每隻怪／每顆子彈）各自的命中冷卻
+function damagePlayer(v,from,src){
   try{ if(vibOn && navigator.vibrate) navigator.vibrate(45); }catch(e){}
   const now=performance.now();
   if(rolling){ G.rollDodge=(G.rollDodge||0)+1; return; }   // 翻滾無敵
-  if(now-lastHurt<750) return;      // 無敵時間：三隻骷髏同時打不會瞬間秒殺
+  if(src){                                    // 同一隻怪的兩下之間要隔 300ms
+    const last=_hurtAt.get(src)||0;
+    if(now-last<200) return;   // 同一隻怪 200ms 內只算一次（狂暴第二下 260ms 仍會算）
+    _hurtAt.set(src,now);
+  }else{                                      // 無來源（環境傷害）：保留短暫無敵
+    if(now-lastHurt<180) return;
+  }
   lastHurt=now;
   if(from){                          // 被擊退一小段
     const dx=player.position.x-from.x, dz=player.position.z-from.z;
@@ -8067,6 +8074,7 @@ function tick(){
   G.colaInfo=()=>colas.map(c=>({heavy:!!c.heavy, sprite:!!c.mesh.isSprite, scale:+c.mesh.scale.x.toFixed(2)}));
   G.says=()=>sayItems.map(s=>s.el.textContent);
   G.cds=()=>({roll:+rollCd.toFixed(2), heavy:+heavyCd.toFixed(2), heal:+healCd.toFixed(2)});
+  G.dmgTest=(n,v)=>{ const before=playerHp; for(let i=0;i<(n||3);i++){ damagePlayer(v||5,null,{test:i}); } return +(before-playerHp).toFixed(1); };
   G.setHp=(v)=>{ playerHp=Math.max(1,Math.min(maxHp(),v)); G.playerHp=Math.round(playerHp); };
   G.camState=()=>({yaw:+CAM.yaw.toFixed(2), auto:autoCam, facing:+player.rotation.y.toFixed(2),
     blocked:camBlocked, dot:+Math.cos(CAM.yaw+player.rotation.y).toFixed(2),
@@ -8263,7 +8271,7 @@ function tick(){
         const hx=player.position.x-m.root.position.x, hz=player.position.z-m.root.position.z;
         // 出手瞬間要重新確認距離：骷髏被打退、或玩家跑開就落空
         if(m.state!=='dead' && Math.hypot(hx,hz)<(m.boss?2.9:2.4)){
-          damagePlayer(m.dmg||6, m.root.position);
+          damagePlayer(m.dmg||6, m.root.position, m);
           if(m.phase2){                       // 狂暴：第二下頭擊
             setTimeout(()=>{ if(m.state!=='dead'){ m.hitPending=0.3; mPlay(m,'Attack',0.05); } },260);
           }
