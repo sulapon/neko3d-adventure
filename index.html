@@ -129,6 +129,10 @@
   .farmB{width:52px;height:46px;border-radius:12px;font-size:16px;font-weight:900;
     background:#14304a;color:#cfe8ff;border:1px solid #2a4a63}
   #farmRow2{margin:8px 0 4px}
+  #farmRow3{display:flex;gap:8px;align-items:center;margin:6px 0}
+  #farmInput{flex:1;max-width:160px;height:46px;border-radius:12px;padding:0 12px;font-size:17px;
+    background:#0d2030;color:#eaf6ff;border:1px solid #2a4a63}
+  #farmInput::placeholder{color:#6f92aa}
   #farmToggle{padding:11px 16px;border-radius:12px;font-size:17px;font-weight:900;
     background:#1d5a3a;color:#c8ffdd;border:1px solid #3d9a68}
   #farmToggle.on{background:#5a1d1d;color:#ffd0d0;border-color:#9a3d3d}
@@ -328,6 +332,10 @@
     <div id="farmWave">第 1 波</div>
     <button class="farmB" id="farmP1">+1</button>
     <button class="farmB" id="farmP10">+10</button>
+  </div>
+  <div id="farmRow3">
+    <input id="farmInput" type="number" min="1" step="1" inputmode="numeric" placeholder="輸入波次">
+    <button class="farmB" id="farmGo">設定</button>
   </div>
   <div id="farmRow2"><button id="farmToggle">開始掛機</button></div>
   <div id="farmModes">
@@ -6444,6 +6452,15 @@ function closeSys(){
   sysEl.style.display='none'; G.sysOpen=false; G.shopOpen=false;
   setPause(false);
 }
+(()=>{
+  const inp=document.getElementById('farmInput'), go=document.getElementById('farmGo');
+  const apply=()=>{ const v=parseInt(inp.value,10);
+    if(isNaN(v)){ toast('請輸入波次數字'); return; }
+    FARM.wave=v; farmClamp(); P.farmWave=FARM.wave; inp.value=''; inp.placeholder='輸入波次';
+    renderFarm(); toast('掛機波次：第 '+FARM.wave+' 波'); };
+  if(go) go.addEventListener('click',apply);
+  if(inp) inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); apply(); } });
+})();
 ['farmM10','farmM1','farmP1','farmP10'].forEach((id,i)=>{
   const el=document.getElementById(id); if(!el) return;
   el.addEventListener('click',()=>{
@@ -6912,6 +6929,13 @@ let hurtT=0, toastT=0;
 let lastHurt=-99;
 // ---- 掛機（固定波次重複刷，離線／掛著升級）----
 const FARM={on:false, wave:1, mode:'repeat'};   // mode: repeat＝固定同一波／next＝打完接下一波
+function nearestLivingDist(){
+  let bd=1e9;
+  for(const m of monsters){ if(m.state==='dead') continue;
+    const d=Math.hypot(m.root.position.x-player.position.x, m.root.position.z-player.position.z);
+    if(d<bd) bd=d; }
+  return bd;
+}
 function farmNextWave(){ return (FARM.on && FARM.mode==='repeat') ? FARM.wave : WAVE.n+1; }
 // ---- 死亡懲罰：金幣歸零、等級 -1、所有技能 -1 級、回到本關第一波 ----
 const DEATH_SKILLS=['upAtk','upHp','upSpd','passCrit','passVamp','passRoll','passCoin',
@@ -8072,6 +8096,11 @@ function tick(){
   if(atkHeld && !attacking && !heavyOn && !rolling && G.ready) attack();
   // 自動攻擊：持續對最近怪物丟可樂（速度由全域 gameSpd 決定）
   if(autoAtk && !attacking && !heavyOn && !rolling && G.ready && !paused && !G.gated && playerHp>0) attack();
+  // 自動技能：失血超過補血量就補血；攻擊距離內有怪就丟大罐
+  if(autoAtk && G.ready && !paused && !G.gated && playerHp>0){
+    if(healCd<=0 && (maxHp()-playerHp)>healAmount()) healSkill();
+    if(heavyCd<=0 && !heavyOn && !rolling && nearestLivingDist()<3.4*rangeMul()) heavyStart();
+  }
 
   // 相機相對方向：fwd 是「鏡頭往角色看」的平面方向，right = fwd × up
   // 相機在 -Z 看 +Z 時，right 會是 -X，所以不能直接拿世界 X 當左右（那會左右顛倒）
