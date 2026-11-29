@@ -8127,7 +8127,7 @@ function tick(){
     let dyaw=(-player.rotation.y)-CAM.yaw;
     while(dyaw>Math.PI) dyaw-=Math.PI*2;
     while(dyaw<-Math.PI) dyaw+=Math.PI*2;
-    CAM.yaw += dyaw*Math.min(1, dt*6.0);   // 追焦速度（原本 3.0，加快一倍）
+    CAM.yaw += dyaw*Math.min(1, dt*0.75);  // 追焦速度（6.0 → 0.75，慢 8 倍）
   }
   // 冷卻遮罩
   if(rollCdEl) rollCdEl.style.height=(Math.max(0,rollCd)/0.42*100).toFixed(0)+'%';
