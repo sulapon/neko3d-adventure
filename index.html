@@ -128,6 +128,12 @@
     background:#0d2030;border:1px solid #2a4a63;border-radius:10px;padding:8px 6px}
   .farmB{width:52px;height:46px;border-radius:12px;font-size:16px;font-weight:900;
     background:#14304a;color:#cfe8ff;border:1px solid #2a4a63}
+  #buffBanner{position:fixed;left:50%;top:15%;transform:translate(-50%,-50%) scale(.82);
+    padding:13px 28px;border-radius:16px;background:rgba(6,16,26,.88);
+    border:2px solid #ffd76a;font-size:27px;font-weight:900;color:#fff;letter-spacing:1px;
+    text-shadow:0 0 14px currentColor,0 2px 6px #000;opacity:0;pointer-events:none;z-index:30;
+    transition:opacity .25s ease, transform .25s ease;white-space:nowrap}
+  #buffBanner.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
   #farmRow2{margin:8px 0 4px}
   #farmRow3{display:flex;gap:8px;align-items:center;margin:6px 0}
   #farmInput{flex:1;max-width:160px;height:46px;border-radius:12px;padding:0 12px;font-size:17px;
@@ -271,6 +277,7 @@
 </head>
 <body>
 <div id="loading"><div>載入貓耳少女…</div><div id="bar"><i></i></div></div>
+<div id="buffBanner"><b id="buffTxt"></b></div>
 <div id="hud">
   <div class="kb"><b>WASD</b> 移動　<b>Shift</b> 跑　<b>空白</b> 丟可樂</div>
   <div class="kb"><b>拖曳畫面</b> 轉視角　<b>滾輪／雙指／鏡頭條</b> 縮放　<b>雙擊</b> 還原</div>
@@ -6130,9 +6137,14 @@ function blobShadow(size){
 const drops=[];
 const potionMat=new THREE.MeshLambertMaterial({color:0xff5f7a,emissive:0x330011});
 const bombMat=new THREE.MeshLambertMaterial({color:0x2a2a33,emissive:0x110022});
+const buffHpMat=new THREE.MeshLambertMaterial({color:0x4dff9a,emissive:0x0d5a30});
+const buffAtkMat=new THREE.MeshLambertMaterial({color:0xffa03c,emissive:0x5a2a00});
 function spawnDrop(pos, type){
-  const geo=new THREE.SphereGeometry(type==='potion'?0.22:0.28,10,8);
-  const mesh=new THREE.Mesh(geo, type==='potion'?potionMat:bombMat);
+  let geo, mat;
+  if(type==='buffhp'){ geo=new THREE.OctahedronGeometry(0.26); mat=buffHpMat; }
+  else if(type==='buffatk'){ geo=new THREE.TetrahedronGeometry(0.30); mat=buffAtkMat; }
+  else { geo=new THREE.SphereGeometry(type==='potion'?0.22:0.28,10,8); mat=(type==='potion'?potionMat:bombMat); }
+  const mesh=new THREE.Mesh(geo, mat);
   mesh.position.copy(pos); mesh.position.y=0.55;
   scene.add(mesh);
   drops.push({mesh:mesh,type:type,t:0});
@@ -6144,7 +6156,18 @@ function updateDrops(dt){
     d.mesh.rotation.y+=dt*2.2;
     const dist=Math.hypot(d.mesh.position.x-player.position.x, d.mesh.position.z-player.position.z);
     if(dist<1.05){
-      if(d.type==='potion'){
+      if(d.type==='buffhp'){
+        const v=hpBuffAmt();
+        P.buffHp=(P.buffHp||0)+v;
+        playerHp=Math.min(maxHp(), playerHp+v);
+        dmgAt(player.position.clone().setY(2.5), '最大HP +'+v, '#7dffa0', 21);
+        sfx('level'); saveGame(); updateHud();
+      }else if(d.type==='buffatk'){
+        const v=atkBuffAmt();
+        P.buffAtk=+((P.buffAtk||0)+v).toFixed(2);
+        dmgAt(player.position.clone().setY(2.5), '攻擊 +'+v, '#ffb066', 21);
+        sfx('level'); saveGame(); updateHud();
+      }else if(d.type==='potion'){
         const heal=Math.round(maxHp()*0.28);
         playerHp=Math.min(maxHp(), playerHp+heal);
         dmgAt(player.position.clone().setY(2.3), '+'+heal+' HP', '#7dffa0', 20);
@@ -6173,8 +6196,34 @@ function updateDrops(dt){
   }
 }
 // 只有寶箱怪會掉東西（BOSS 另外給武器）
+let buffBannerTimer=null;
+function showBuffBanner(txt,color){
+  const el=document.getElementById('buffBanner'), tx=document.getElementById('buffTxt');
+  if(!el||!tx) return;
+  tx.textContent=txt; tx.style.color=color; el.style.borderColor=color;
+  el.classList.add('show');
+  clearTimeout(buffBannerTimer);
+  buffBannerTimer=setTimeout(()=>el.classList.remove('show'), 5000);   // 顯示 5 秒
+}
+// 殺死寶箱怪：直接把「加最大血」或「加攻擊」給主角（數值隨波次小幅成長）
+function grantMimicBuff(){
+  if(Math.random()<0.5){
+    const v=hpBuffAmt();
+    P.buffHp=(P.buffHp||0)+v;
+    playerHp=Math.min(maxHp(), playerHp+v);
+    showBuffBanner('寶箱之力！ 最大HP +'+v, '#7dffa0');
+    dmgAt(player.position.clone().setY(2.5), '+'+v+' HP', '#7dffa0', 20);
+  }else{
+    const v=atkBuffAmt();
+    P.buffAtk=+((P.buffAtk||0)+v).toFixed(2);
+    showBuffBanner('寶箱之力！ 攻擊 +'+v, '#ffb066');
+    dmgAt(player.position.clone().setY(2.5), '+'+v+' 攻擊', '#ffb066', 20);
+  }
+  sfx('level'); saveGame(); updateHud();
+}
 function maybeDrop(m){
   if(m.kind!=='mimic') return;
+  grantMimicBuff();
   const p=m.root.position.clone();
   spawnDrop(p,'potion');
   if(Math.random()<0.7) spawnDrop({x:p.x+0.9,y:0,z:p.z},'bomb');
@@ -6379,7 +6428,7 @@ function renderDiffs(){
 }
 function startNewGame(k){
   Object.assign(P,{level:1,exp:0,coins:0,best:1,upAtk:0,upHp:0,upSpd:0,upPierce:0,upRate:0,upRange:0,upCritDmg:0,
-    passCrit:0,passVamp:0,passRoll:0,passCoin:0,upHeal:0,weapon:0,diff:k,farmOn:false,farmWave:1,farmMode:'repeat'});
+    passCrit:0,passVamp:0,passRoll:0,passCoin:0,upHeal:0,weapon:0,diff:k,farmOn:false,farmWave:1,farmMode:'repeat',buffHp:0,buffAtk:0});
   FARM.on=false; FARM.wave=1; FARM.mode='repeat'; renderFarm();
   playerHp=maxHp(); comboCount=0; comboTimer=0;
   WAVE.n=1; themeIdx=-1;
@@ -6559,8 +6608,11 @@ function pierceN(){ return P.upPierce||0; }                              // 滿�
 function atkRateMul(){ return 1 + (P.upRate||0)*0.014; }                 // 滿級 +140%
 function rangeMul(){ return 1 + (P.upRange||0)*0.018; }                  // 滿級 +180%
 function critMul(){ return 2 + (P.upCritDmg||0)*0.10; }                  // 爆擊傷害：基礎 2 倍，每級 +10%（滿級 12 倍）
-function maxHp(){ return Math.round(100 + P.upHp*12 + (P.level-1)*9); }  // 滿級 +1200
-function atkDmg(){ return +(1 + P.upAtk*0.25 + (P.level-1)*0.20 + (P.weapon||0)*0.4).toFixed(2); } // 滿級 +25
+// 寶箱怪掉落的永久小加成（隨波次成長，數值刻意很小）
+function hpBuffAmt(){ return Math.round(3 + 0.5*Math.max(1,WAVE.n||1)); }
+function atkBuffAmt(){ return +(0.10 + 0.015*Math.max(1,WAVE.n||1)).toFixed(2); }
+function maxHp(){ return Math.round(100 + P.upHp*12 + (P.level-1)*9 + (P.buffHp||0)); }  // 滿級 +1200
+function atkDmg(){ return +(1 + P.upAtk*0.25 + (P.level-1)*0.20 + (P.weapon||0)*0.4 + (P.buffAtk||0)).toFixed(2); } // 滿級 +25
 function spdBonus(){ return P.upSpd*0.035; }                             // 滿級 +3.5
 let healCd=0;
 const HEAL_CD=10, HEAL_BASE=30, HEAL_PER_LV=6;
@@ -8212,6 +8264,11 @@ function tick(){
   G.lidRot=()=>{ const m=monsters.find(x=>x.kind==='mimic'); return m? +m.inner.userData.parts.hinge.rotation.x.toFixed(2) : null; };
   G.monDist=()=>{ const m=monsters.find(x=>x.kind==='mimic'); return m? +Math.hypot(player.position.x-m.root.position.x, player.position.z-m.root.position.z).toFixed(2):null; };
   G.startWave=(n)=>{ startWave(n); return WAVE.n; };   // 驗證用
+  G.buffBanner=()=>{ const el=document.getElementById('buffBanner'); return {show:el.classList.contains('show'), txt:document.getElementById('buffTxt').textContent, color:document.getElementById('buffTxt').style.color}; };
+  G.mimicBuff=()=>{ grantMimicBuff(); return G.buffs(); };
+  G.buffs=()=>({hp:(P.buffHp||0), atk:+(P.buffAtk||0).toFixed(2), maxHp:maxHp(), atkDmg:atkDmg(),
+    hpAmt:hpBuffAmt(), atkAmt:atkBuffAmt(), drops:drops.map(d=>d.type)});
+  G.spawnDrop=(ty)=>spawnDrop(player.position.clone().setX(player.position.x+0.6), ty);
   G.farm=()=>({on:FARM.on, wave:FARM.wave, mode:FARM.mode, next:farmNextWave(), txt:(document.getElementById('farmWave')||{}).textContent});
   G.farmSet=(w,m)=>{ if(m) FARM.mode=m; if(w) FARM.wave=w; farmClamp(); renderFarm(); return {on:FARM.on,wave:FARM.wave,mode:FARM.mode}; };
   G.farmToggle=()=>{ toggleFarm(); return {on:FARM.on,wave:FARM.wave,mode:FARM.mode,now:WAVE.n}; };
