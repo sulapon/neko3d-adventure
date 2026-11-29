@@ -6587,8 +6587,8 @@ function startWave(n){
 }
 function onKill(m){
   const exp = m.boss ? 45 : 8 + WAVE.n*2;
-  const coin = Math.round((m.boss ? 40 : 3 + Math.floor(WAVE.n*0.8)) * diff().coin);
-  if(P.passCoin) coin=Math.round(coin*(1+0.25*P.passCoin));
+  let coin = Math.round((m.boss ? 40 : 3 + Math.floor(WAVE.n*0.8)) * diff().coin);
+  if(P.passCoin) coin=Math.round(coin*(1+0.25*P.passCoin));   // 必須用 let：const 會在買了金幣加成後拋錯、整個擊殺獎勵消失
   P.exp += exp; P.coins += coin;
   maybeDrop(m);
   if(m.boss && (P.weapon||0)<5){
