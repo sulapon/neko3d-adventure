@@ -6075,22 +6075,22 @@ function updateHud(){
 }
 const MAX_LV=100;
 const SHOP_ITEMS=[
-  {k:'atk', name:'攻擊力 +0.35',  base:30,  max:MAX_LV, lvl:()=>P.upAtk, buy:()=>{ P.upAtk++; }},
-  {k:'hp',  name:'最大血量 +18',  base:25,  max:MAX_LV, lvl:()=>P.upHp,  buy:()=>{ P.upHp++; playerHp=Math.min(maxHp(),playerHp+18); }},
-  {k:'spd', name:'移動速度 +0.05', base:40, max:MAX_LV, lvl:()=>P.upSpd, buy:()=>{ P.upSpd++; }},
+  {k:'atk', name:'攻擊力 +0.25',  base:45,  max:MAX_LV, lvl:()=>P.upAtk, buy:()=>{ P.upAtk++; }},
+  {k:'hp',  name:'最大血量 +12',  base:38,  max:MAX_LV, lvl:()=>P.upHp,  buy:()=>{ P.upHp++; playerHp=Math.min(maxHp(),playerHp+12); }},
+  {k:'spd', name:'移動速度 +0.035', base:55, max:MAX_LV, lvl:()=>P.upSpd, buy:()=>{ P.upSpd++; }},
   // ---- 被動技能 ----
-  {k:'crit', name:'暴擊 +0.7%',   base:120, max:MAX_LV, lvl:()=>P.passCrit, buy:()=>{ P.passCrit++; }},
-  {k:'vamp', name:'吸血 +0.33/次', base:150, max:MAX_LV, lvl:()=>P.passVamp, buy:()=>{ P.passVamp++; }},
-  {k:'roll', name:'翻滾回血 +2',   base:100, max:MAX_LV, lvl:()=>P.passRoll, buy:()=>{ P.passRoll++; }},
-  {k:'coin', name:'金幣 +10%',     base:130, max:MAX_LV, lvl:()=>P.passCoin, buy:()=>{ P.passCoin++; }},
+  {k:'crit', name:'暴擊 +0.5%',   base:170, max:MAX_LV, lvl:()=>P.passCrit, buy:()=>{ P.passCrit++; }},
+  {k:'vamp', name:'吸血 +0.22/次', base:210, max:MAX_LV, lvl:()=>P.passVamp, buy:()=>{ P.passVamp++; }},
+  {k:'roll', name:'翻滾回血 +1.2', base:140, max:MAX_LV, lvl:()=>P.passRoll, buy:()=>{ P.passRoll++; }},
+  {k:'coin', name:'金幣 +7%',     base:180, max:MAX_LV, lvl:()=>P.passCoin, buy:()=>{ P.passCoin++; }},
   // ---- 可樂專屬技能 ----
-  {k:'pierce', name:'可樂穿透 +1 隻', base:170, max:MAX_LV, lvl:()=>P.upPierce, buy:()=>{ P.upPierce++; }},
-  {k:'rate',   name:'攻速 +2%',      base:130, max:MAX_LV, lvl:()=>P.upRate, buy:()=>{ P.upRate++; }},
-  {k:'range',  name:'射程 +2.5%',    base:110, max:MAX_LV, lvl:()=>P.upRange, buy:()=>{ P.upRange++; }},
-  {k:'chain',  name:'可樂連鎖 +1 跳', base:200, max:MAX_LV, lvl:()=>P.upChain, buy:()=>{ P.upChain++; }},
+  {k:'pierce', name:'可樂穿透 +1 隻', base:240, max:MAX_LV, lvl:()=>P.upPierce, buy:()=>{ P.upPierce++; }},
+  {k:'rate',   name:'攻速 +1.4%',    base:185, max:MAX_LV, lvl:()=>P.upRate, buy:()=>{ P.upRate++; }},
+  {k:'range',  name:'射程 +1.8%',    base:155, max:MAX_LV, lvl:()=>P.upRange, buy:()=>{ P.upRange++; }},
+  {k:'chain',  name:'可樂連鎖 +1 跳', base:280, max:MAX_LV, lvl:()=>P.upChain, buy:()=>{ P.upChain++; }},
 ];
-// 價格曲線：base × 1.085^等級（滿級約 base×3600，配合後期金幣收入）
-function costOf(it){ return Math.round(it.base*Math.pow(1.085, it.lvl())); }
+// 價格曲線：base × 1.10^等級（比原本 1.085 陡，滿級約 base×13780）
+function costOf(it){ return Math.round(it.base*Math.pow(1.10, it.lvl())); }
 const shopEl=document.getElementById('shop');
 function renderShop(){
   const box=document.getElementById('shopRows');
@@ -6302,8 +6302,8 @@ let playerHp=100;
 const SAVE_KEY='neko3d_save_v1';
 const DIFFS=[
   {k:'normal', name:'普通', hp:1.00, dmg:1.00, spd:1.00, coin:1.00},
-  {k:'hard',   name:'困難', hp:1.45, dmg:1.35, spd:1.08, coin:1.30},
-  {k:'hell',   name:'地獄', hp:2.10, dmg:1.75, spd:1.16, coin:1.70},
+  {k:'hard',   name:'困難', hp:1.60, dmg:1.50, spd:1.12, coin:1.25},
+  {k:'hell',   name:'地獄', hp:2.40, dmg:2.00, spd:1.22, coin:1.55},
 ];
 function diff(){ return DIFFS.find(d=>d.k===P.diff) || DIFFS[0]; }
 const P={level:1, exp:0, coins:0, best:1, upAtk:0, upHp:0, upSpd:0,
@@ -6311,15 +6311,15 @@ const P={level:1, exp:0, coins:0, best:1, upAtk:0, upHp:0, upSpd:0,
          upPierce:0, upRate:0, upRange:0, upChain:0};
 // ---- 100 級養成：每級數值（滿級效果）----
 function pierceN(){ return P.upPierce||0; }                              // 滿級 100 穿透
-function atkRateMul(){ return 1 + (P.upRate||0)*0.02; }                  // 滿級 +200%（3 倍速）
-function rangeMul(){ return 1 + (P.upRange||0)*0.025; }                  // 滿級 +250%（3.5 倍）
+function atkRateMul(){ return 1 + (P.upRate||0)*0.014; }                 // 滿級 +140%
+function rangeMul(){ return 1 + (P.upRange||0)*0.018; }                  // 滿級 +180%
 function chainN(){ return P.upChain||0; }                                // 滿級 100 跳
-function maxHp(){ return Math.round(100 + P.upHp*18 + (P.level-1)*12); } // 滿級 +1800
-function atkDmg(){ return +(1 + P.upAtk*0.35 + (P.level-1)*0.25 + (P.weapon||0)*0.4).toFixed(2); } // 滿級 +35
-function spdBonus(){ return P.upSpd*0.05; }                              // 滿級 +5
-function vampHeal(){ return +(2 + (P.passVamp||0)*0.33).toFixed(1); }    // 滿級 ~35
-function rollHeal(){ return Math.round(4 + (P.passRoll||0)*2); }         // 滿級 204
-function expNeed(){ return 40 + (P.level-1)*30; }
+function maxHp(){ return Math.round(100 + P.upHp*12 + (P.level-1)*9); }  // 滿級 +1200
+function atkDmg(){ return +(1 + P.upAtk*0.25 + (P.level-1)*0.20 + (P.weapon||0)*0.4).toFixed(2); } // 滿級 +25
+function spdBonus(){ return P.upSpd*0.035; }                             // 滿級 +3.5
+function vampHeal(){ return +(1 + (P.passVamp||0)*0.22).toFixed(1); }    // 滿級 ~23
+function rollHeal(){ return Math.round(3 + (P.passRoll||0)*1.2); }       // 滿級 123
+function expNeed(){ return 55 + (P.level-1)*48; }   // 升級需求提高（原本 40+30）
 function saveGame(){
   try{ localStorage.setItem(SAVE_KEY, JSON.stringify({P:P, wave:WAVE.n, hp:Math.round(playerHp)})); }catch(e){}
 }
@@ -6571,23 +6571,23 @@ function spawnMonster(opts){
   let headBone=null;
   g.traverse(o=>{ if(o.isBone && /head/i.test(o.name)) headBone=o; });
   const D=diff();
-  const baseHp = (3.2 + (WAVE.n-1)*1.15) * D.hp;
-  let hpMul = 1, spdMul = 1, dmg = 8;
-  if(boss){ hpMul=9; spdMul=0.89; dmg=18; }
-  else if(kind==='archer'){ hpMul=0.7; spdMul=1.12; dmg=6; }
-  else if(kind==='giant'){ hpMul=3.2; spdMul=0.7; dmg=15; }
-  else if(kind==='elite'){ hpMul=1.7; spdMul=1.05; dmg=10; }
-  else if(kind==='elf'){ hpMul=0.85; spdMul=1.15; dmg=7; }
-  else if(kind==='mage'){ hpMul=1.1; spdMul=0.95; dmg=9; }
-  else if(kind==='slime'){ hpMul=0.55; spdMul=1.0; dmg=5; }
-  else if(kind==='mimic'){ hpMul=2.6; spdMul=0.82; dmg=13; }
+  const baseHp = (3.6 + (WAVE.n-1)*1.55) * D.hp;
+  let hpMul = 1, spdMul = 1, dmg = 11;
+  if(boss){ hpMul=8; spdMul=0.89; dmg=24; }
+  else if(kind==='archer'){ hpMul=0.7; spdMul=1.12; dmg=8; }
+  else if(kind==='giant'){ hpMul=3.4; spdMul=0.7; dmg=20; }
+  else if(kind==='elite'){ hpMul=1.7; spdMul=1.05; dmg=13; }
+  else if(kind==='elf'){ hpMul=0.85; spdMul=1.15; dmg=9; }
+  else if(kind==='mage'){ hpMul=1.1; spdMul=0.95; dmg=12; }
+  else if(kind==='slime'){ hpMul=0.55; spdMul=1.0; dmg=7; }
+  else if(kind==='mimic'){ hpMul=2.6; spdMul=0.82; dmg=17; }
   dmg=Math.round(dmg*D.dmg);
   let hp = Math.max(1, Math.round(baseHp*hpMul*10)/10);
   if(affix==='fast') spdMul*=1.35;
   if(affix==='armor') hp=Math.round(hp*1.3*10)/10;
   const m={root,inner:g,mixer:mx,acts,cur:null,hp:hp,maxHp:hp,state:'chase',boss:boss,kind:kind,
            affix:affix,headBone:headBone,
-           speed:(1.35+Math.min(0.85,(WAVE.n-1)*0.058))*spdMul*D.spd,
+           speed:(1.35+Math.min(1.05,(WAVE.n-1)*0.07))*spdMul*D.spd,
            dmg:dmg, shootCd: 1.6+Math.random(),
            atkCd:1.0+Math.random(),hitPending:0,deadT:0,atkT:0,bar:bar,
            phase2:false,doubleHit:false,proc:proc,procT:0};
@@ -6628,11 +6628,11 @@ function startWave(n){
   G.wave=n; G.alive=WAVE.alive;
 }
 function onKill(m){
-  const exp = m.boss ? 45 : 8 + WAVE.n*2;
+  const exp = m.boss ? 30 : 4 + WAVE.n*1.2;
   // 金幣隨波次成長：小怪 3+1.2n+0.03n²，BOSS 40+8n（再乘難度與金幣加成）
-  let coin = Math.round((m.boss ? (40 + WAVE.n*8)
-                                : (3 + WAVE.n*1.2 + WAVE.n*WAVE.n*0.03)) * diff().coin);
-  if(P.passCoin) coin=Math.round(coin*(1+0.10*P.passCoin));
+  let coin = Math.round((m.boss ? (25 + WAVE.n*5)
+                                : (2 + WAVE.n*0.7 + WAVE.n*WAVE.n*0.015)) * diff().coin);
+  if(P.passCoin) coin=Math.round(coin*(1+0.07*P.passCoin));
   P.exp += exp; P.coins += coin;
   maybeDrop(m);
   if(m.boss && (P.weapon||0)<5){
@@ -7095,7 +7095,7 @@ let ixLast=0, izLast=0;
 // 手感：命中停頓 / 震屏 / 暴擊 / 連擊計量
 let hitStop=0, shakeAmt=0;
 let comboCount=0, comboTimer=0;
-function critChance(){ return Math.min(0.85, 0.12 + P.passCrit*0.007); }   // 滿級 82%
+function critChance(){ return Math.min(0.62, 0.10 + P.passCrit*0.005); }   // 滿級 62%
 function comboBonus(){ return Math.min(0.5, Math.floor(comboCount/10)*0.05); }
 function addShake(v){ shakeAmt=Math.min(0.55, shakeAmt+v); }
 function hitFeel(strength){
@@ -8071,7 +8071,7 @@ function tick(){
     if(WAVE.grace>0) WAVE.grace-=dt;                    // 開波緩衝，避免生成空窗誤判
     if(living===0 && WAVE.grace<=0 && !WAVE.clearing){
       WAVE.clearing=true; WAVE.t=2.0;
-      const bonus=Math.round((10+WAVE.n*4)*diff().coin);
+      const bonus=Math.round((6+WAVE.n*2.5)*diff().coin);
       P.coins+=bonus; updateHud(); saveGame();
       toast('第 '+WAVE.n+' 波 清除！　🪙 +'+bonus);
     }
