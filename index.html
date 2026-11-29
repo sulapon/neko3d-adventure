@@ -7080,7 +7080,7 @@ syncZoomUI();
 // ---------- 攻擊（三段連擊 / 翻滾 / 蓄力重擊） ----------
 let attacking=false, attackT=0, didHit=false;
 let comboStep=0, comboT=0, queued=false;
-let autoCam=false;
+let autoCam=false, camBlocked=false;
 function setAutoCam(on,silent){
   autoCam=!!on;
   const b=document.getElementById('camBtn');
@@ -7826,6 +7826,7 @@ function tick(){
   G.killPlayer=()=>{ playerHp=1; damagePlayer(999,{x:0,z:0}); return 1; };
   G.charge=()=>({on:!!heavyOn, t:+(chargeT||0).toFixed(3), pct:+(Math.min(1,(chargeT||0)/0.35)*100).toFixed(0)});
   G.camState=()=>({yaw:+CAM.yaw.toFixed(2), auto:autoCam, facing:+player.rotation.y.toFixed(2),
+    blocked:camBlocked, dot:+Math.cos(CAM.yaw+player.rotation.y).toFixed(2),
     behind:+(((camera.position.x-player.position.x)*Math.sin(player.rotation.y)
             +(camera.position.z-player.position.z)*Math.cos(player.rotation.y))
             / Math.max(0.001,Math.hypot(camera.position.x-player.position.x,camera.position.z-player.position.z))).toFixed(2)});
@@ -8124,10 +8125,16 @@ function tick(){
   // 自動視角：把相機 yaw 平滑拉向角色面向（相機站在角色背後）
   if(autoCam){
     // 相機要站在角色「背後」：相機方位角 = -面向角（相機公式是 sin/-cos，與面向的 sin/cos 呈鏡像）
-    let dyaw=(-player.rotation.y)-CAM.yaw;
-    while(dyaw>Math.PI) dyaw-=Math.PI*2;
-    while(dyaw<-Math.PI) dyaw+=Math.PI*2;
-    CAM.yaw += dyaw*Math.min(1, dt*0.75);  // 追焦速度（6.0 → 0.75，慢 8 倍）
+    // dot = cos(鏡頭前方與角色面向的夾角)：往後走時角色朝鏡頭(dot≈-1)，
+    // 若還繼續追焦，移動方向是相機相對的 → 會一直轉圈，所以往後走時凍結追焦
+    const dot=Math.cos(CAM.yaw+player.rotation.y);
+    if(dot<-0.5) camBlocked=true; else if(dot>-0.15) camBlocked=false;  // 只有明顯往後才凍結
+    if(!camBlocked){
+      let dyaw=(-player.rotation.y)-CAM.yaw;
+      while(dyaw>Math.PI) dyaw-=Math.PI*2;
+      while(dyaw<-Math.PI) dyaw+=Math.PI*2;
+      CAM.yaw += dyaw*Math.min(1, dt*0.75);  // 追焦速度（慢，避免甩鏡頭）
+    }
   }
   // 冷卻遮罩
   if(rollCdEl) rollCdEl.style.height=(Math.max(0,rollCd)/0.42*100).toFixed(0)+'%';
