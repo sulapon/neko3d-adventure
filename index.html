@@ -111,6 +111,10 @@
   .buy{margin-left:auto;background:#7fd8ff;color:#04202e;font-weight:800;border-radius:10px;
     padding:11px 16px;font-size:15px;border:none;min-width:96px}
   .buy:disabled{background:#2c4256;color:#7d93a5}
+  #sysPanel{position:fixed;inset:0;display:none;z-index:70;background:#04101af2;color:#eaf6ff;padding:20px 16px;overflow:auto}
+  #sysPanel h3{margin:0 0 10px;font-size:22px;letter-spacing:2px}
+  #sysClose{margin-top:8px;width:100%;padding:15px;border-radius:12px;background:#1d3a50;
+    color:#dff1ff;border:1px solid #2f5d7d;font-size:16px;font-weight:800}
   #shopClose{margin-top:8px;width:100%;padding:15px;border-radius:12px;background:#1d3a50;
     color:#dff;font-size:17px;font-weight:700;border:none}
   #tabs{display:flex;gap:8px;margin-bottom:12px}
@@ -255,7 +259,7 @@
 <div id="dirHint"><div id="dirArrow"><svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true">
   <path d="M12 1.6 L20.4 12.6 H14.9 V22.4 H9.1 V12.6 H3.6 Z" fill="#ffd84a" stroke="#ff8a00" stroke-width="1.2" stroke-linejoin="round"/></svg></div><div id="dirTxt">最近怪物</div></div>
 <div id="mmBig"><canvas id="mmBigCv" width="720" height="720"></canvas><div id="mmBigTip">點畫面任何位置關閉</div></div>
-<div id="topbar"><div class="tbtn" id="camBtn">🎥</div><div class="tbtn" id="shopBtn">🛒</div><div class="tbtn" id="pause">⏸</div><div class="tbtn" id="volBtn">🎚</div><div class="tbtn" id="fs">全屏</div></div>
+<div id="topbar"><div class="tbtn" id="camBtn">🎥</div><div class="tbtn" id="shopBtn">🛒</div><div class="tbtn" id="sysBtn">📁</div><div class="tbtn" id="pause">⏸</div><div class="tbtn" id="volBtn">🎚</div><div class="tbtn" id="fs">全屏</div></div>
 <div id="volPanel">
   <div class="vrow"><span>音樂</span><input id="volM" type="range" min="0" max="100" step="5" value="80"><b id="volMv">80%</b></div>
   <div class="vrow"><span>音效</span><input id="volS" type="range" min="0" max="100" step="5" value="100"><b id="volSv">100%</b></div>
@@ -279,18 +283,16 @@
 <div id="shop">
   <h3>選單</h3>
   <div class="coin">🪙 <span id="shopCoins">0</span>　<span id="diffLabel"></span></div>
-  <div id="tabs">
-    <button class="tab on" id="tabUp">升級</button>
-    <button class="tab" id="tabSys">存檔 / 新遊戲</button>
-  </div>
   <div id="paneUp"><div id="shopRows"></div></div>
-  <div id="paneSys" style="display:none">
-    <div class="slotHead">存檔格（手動存／讀）</div>
-    <div id="slots"></div>
-    <div class="slotHead">新遊戲（會清空目前進度）</div>
-    <div id="diffs"></div>
-  </div>
   <button id="shopClose">關閉</button>
+</div>
+<div id="sysPanel">
+  <h3>存檔 / 新遊戲</h3>
+  <div class="slotHead">存檔格（手動存／讀）</div>
+  <div id="slots"></div>
+  <div class="slotHead">新遊戲（會清空目前進度）</div>
+  <div id="diffs"></div>
+  <button id="sysClose">關閉</button>
 </div>
 <div id="pad" style="display:none"><div id="stick"></div></div>
 <div id="autoWrap"><div id="autoBtn" class="mini" title="自動攻擊">🤖</div><div id="autoSpd" class="mini" title="自動攻擊速度">×1</div></div>
@@ -6261,22 +6263,9 @@ function startNewGame(k){
   toast('新遊戲開始　難度：'+diff().name);
   sfx('level');
 }
-document.getElementById('tabUp').onclick=()=>{
-  document.getElementById('tabUp').classList.add('on');
-  document.getElementById('tabSys').classList.remove('on');
-  document.getElementById('paneUp').style.display='block';
-  document.getElementById('paneSys').style.display='none';
-};
-document.getElementById('tabSys').onclick=()=>{
-  document.getElementById('tabSys').classList.add('on');
-  document.getElementById('tabUp').classList.remove('on');
-  document.getElementById('paneUp').style.display='none';
-  document.getElementById('paneSys').style.display='block';
-  renderSlots(); renderDiffs();
-};
-
+// 分頁已移除：升級留在 🛒 商店，存檔／新遊戲獨立成 📁 面板
 function openShop(){
-  renderShop(); renderSlots(); renderDiffs();
+  renderShop();
   const dl=document.getElementById('diffLabel');
   if(dl) dl.textContent='難度：'+diff().name;
   shopEl.style.display='block';
@@ -6293,6 +6282,24 @@ document.getElementById('shopBtn').addEventListener('click',()=>{
   if(G.shopOpen) closeShop(); else openShop();
 });
 document.getElementById('shopClose').addEventListener('click',closeShop);
+
+// ---------- 存檔 / 新遊戲（獨立面板）----------
+const sysEl=document.getElementById('sysPanel');
+function openSys(){
+  renderSlots(); renderDiffs();
+  sysEl.style.display='block';
+  if(!paused) setPause(true);
+  pauseOv.style.display='none';
+  G.shopOpen=true; G.sysOpen=true;
+}
+function closeSys(){
+  sysEl.style.display='none'; G.sysOpen=false; G.shopOpen=false;
+  setPause(false);
+}
+document.getElementById('sysBtn').addEventListener('click',()=>{
+  if(G.sysOpen) closeSys(); else openSys();
+});
+document.getElementById('sysClose').addEventListener('click',closeSys);
 
 // ---------- 頭上血條（Sprite，永遠面向鏡頭） ----------
 function roundRect(x,rx,ry,w,h,r){
