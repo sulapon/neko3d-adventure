@@ -123,6 +123,20 @@
   .buy:disabled{background:#2c4256;color:#7d93a5}
   #sysPanel{position:fixed;inset:0;display:none;z-index:70;background:#04101af2;color:#eaf6ff;padding:20px 16px;overflow:auto}
   #sysPanel h3{margin:0 0 10px;font-size:22px;letter-spacing:2px}
+  #farmRow{display:flex;align-items:center;gap:10px;margin:6px 0 4px}
+  #farmWave{min-width:96px;text-align:center;font-size:19px;font-weight:900;color:#ffd76a;
+    background:#0d2030;border:1px solid #2a4a63;border-radius:10px;padding:8px 6px}
+  .farmB{width:52px;height:46px;border-radius:12px;font-size:16px;font-weight:900;
+    background:#14304a;color:#cfe8ff;border:1px solid #2a4a63}
+  #farmRow2{margin:8px 0 4px}
+  #farmToggle{padding:11px 16px;border-radius:12px;font-size:17px;font-weight:900;
+    background:#1d5a3a;color:#c8ffdd;border:1px solid #3d9a68}
+  #farmToggle.on{background:#5a1d1d;color:#ffd0d0;border-color:#9a3d3d}
+  #farmHint{font-size:13px;color:#8fb4cc;margin-bottom:6px}
+  #farmModes{display:flex;gap:8px;margin:2px 0 6px}
+  .farmMode{flex:1;padding:9px 6px;border-radius:11px;font-size:15px;font-weight:800;
+    background:#0d2030;color:#9dc2da;border:1px solid #2a4a63}
+  .farmMode.sel{background:#1d4a6a;color:#eaf6ff;border-color:#4d90bd}
   #sysClose{margin-top:8px;width:100%;padding:15px;border-radius:12px;background:#1d3a50;
     color:#dff1ff;border:1px solid #2f5d7d;font-size:16px;font-weight:800}
   #shopClose{margin-top:8px;width:100%;padding:15px;border-radius:12px;background:#1d3a50;
@@ -307,6 +321,20 @@
   <h3>存檔 / 新遊戲</h3>
   <div class="slotHead">存檔格（手動存／讀）</div>
   <div id="slots"></div>
+  <div class="slotHead">掛機（固定一波一直打，自動攻擊會開啟）</div>
+  <div id="farmRow">
+    <button class="farmB" id="farmM10">−10</button>
+    <button class="farmB" id="farmM1">−1</button>
+    <div id="farmWave">第 1 波</div>
+    <button class="farmB" id="farmP1">+1</button>
+    <button class="farmB" id="farmP10">+10</button>
+  </div>
+  <div id="farmRow2"><button id="farmToggle">開始掛機</button></div>
+  <div id="farmModes">
+    <button class="farmMode sel" data-m="repeat">重複同一波</button>
+    <button class="farmMode" data-m="next">打完接下一波</button>
+  </div>
+  <div id="farmHint">只能選已通過的波次（上限＝最高波）</div>
   <div class="slotHead">新遊戲（會清空目前進度）</div>
   <div id="diffs"></div>
   <button id="sysClose">關閉</button>
@@ -6208,7 +6236,8 @@ function updateDmg(dt){
 function updateHud(){
   const el=document.getElementById('stat2');
   if(el) el.textContent='第 '+WAVE.n+' 波 · Lv.'+P.level+' · 🪙 '+P.coins+
-    ((P.weapon||0)>0?' · ⚔️'+P.weapon:'')+' · 難度 '+diff().name+' · 最高 '+P.best+' 波';
+    ((P.weapon||0)>0?' · ⚔️'+P.weapon:'')+' · 難度 '+diff().name+' · 最高 '+P.best+' 波'
+    + (FARM.on?(' · 掛機'+(FARM.mode==='repeat'?'重複':'接續')+' '+FARM.wave+' 波'):'');
   const eb=document.getElementById('expbar');
   if(eb) eb.style.width=Math.min(100,(P.exp/expNeed())*100)+'%';
   const sc=document.getElementById('shopCoins');
@@ -6274,6 +6303,8 @@ function loadSlot(i){
   P.best = Math.max(P.best||1, WAVE.n);
   playerHp = Math.max(1, Math.min(maxHp(), typeof s.hp==='number'?s.hp:maxHp()));
   comboCount=0; comboTimer=0;
+  restoreFarm();
+  if(FARM.on && FARM.mode==='repeat') WAVE.n=FARM.wave;
   startWave(WAVE.n);
   updateHud(); renderSlots();
   toast('讀取存檔格 '+(i+1)+'　第 '+WAVE.n+' 波');
@@ -6340,7 +6371,8 @@ function renderDiffs(){
 }
 function startNewGame(k){
   Object.assign(P,{level:1,exp:0,coins:0,best:1,upAtk:0,upHp:0,upSpd:0,upPierce:0,upRate:0,upRange:0,upChain:0,
-    passCrit:0,passVamp:0,passRoll:0,passCoin:0,upHeal:0,weapon:0,diff:k});
+    passCrit:0,passVamp:0,passRoll:0,passCoin:0,upHeal:0,weapon:0,diff:k,farmOn:false,farmWave:1,farmMode:'repeat'});
+  FARM.on=false; FARM.wave=1; FARM.mode='repeat'; renderFarm();
   playerHp=maxHp(); comboCount=0; comboTimer=0;
   WAVE.n=1; themeIdx=-1;
   closeShop();
@@ -6371,8 +6403,38 @@ document.getElementById('shopClose').addEventListener('click',closeShop);
 
 // ---------- 存檔 / 新遊戲（獨立面板）----------
 const sysEl=document.getElementById('sysPanel');
+const farmWaveEl=document.getElementById('farmWave');
+function farmClamp(){ FARM.wave=Math.max(1,Math.min(Math.max(1,P.best||1), FARM.wave|0)); }
+function renderFarm(){
+  if(farmWaveEl) farmWaveEl.textContent='第 '+FARM.wave+' 波';
+  const tb=document.getElementById('farmToggle');
+  if(tb){ tb.textContent=FARM.on?'停止掛機':'開始掛機'; tb.classList.toggle('on',FARM.on); }
+  document.querySelectorAll('.farmMode').forEach(b=>b.classList.toggle('sel', b.dataset.m===FARM.mode));
+}
+function restoreFarm(){
+  FARM.on=!!P.farmOn;
+  FARM.mode=(P.farmMode==='next')?'next':'repeat';
+  FARM.wave=Math.max(1,Math.min(Math.max(1,P.best||1),(P.farmWave|0)||1));
+  renderFarm();
+}
+function setFarmMode(m){ FARM.mode=m; P.farmMode=m; renderFarm(); saveGame();
+  toast(m==='repeat'?'掛機模式：重複同一波':'掛機模式：打完接下一波'); }
+function toggleFarm(){
+  FARM.on=!FARM.on;
+  if(FARM.on){
+    farmClamp();
+    setAutoAtk(true);
+    P.farmOn=true; P.farmWave=FARM.wave;
+    startWave(FARM.wave);
+    toast('掛機開始：第 '+FARM.wave+' 波'+(FARM.mode==='repeat'?'（重複）':'（接續）'));
+  }else{
+    P.farmOn=false;
+    toast('掛機：關');
+  }
+  renderFarm(); saveGame();
+}
 function openSys(){
-  renderSlots(); renderDiffs();
+  renderSlots(); renderDiffs(); renderFarm();
   sysEl.style.display='block';
   if(!paused) setPause(true);
   pauseOv.style.display='none';
@@ -6382,6 +6444,17 @@ function closeSys(){
   sysEl.style.display='none'; G.sysOpen=false; G.shopOpen=false;
   setPause(false);
 }
+['farmM10','farmM1','farmP1','farmP10'].forEach((id,i)=>{
+  const el=document.getElementById(id); if(!el) return;
+  el.addEventListener('click',()=>{
+    const d=[-10,-1,1,10][i];
+    FARM.wave=(FARM.wave|0)+d; farmClamp(); P.farmWave=FARM.wave; renderFarm();
+  });
+});
+document.querySelectorAll('.farmMode').forEach(b=>{
+  b.addEventListener('click',()=>setFarmMode(b.dataset.m));
+});
+(()=>{ const el=document.getElementById('farmToggle'); if(el) el.addEventListener('click',toggleFarm); })();
 document.getElementById('sysBtn').addEventListener('click',()=>{
   if(G.sysOpen) closeSys(); else openSys();
 });
@@ -6449,9 +6522,17 @@ let playerHp=100;
 const SAVE_KEY='neko3d_save_v1';
 const DIFFS=[
   {k:'normal', name:'普通', hp:1.00, dmg:1.00, spd:1.00, coin:1.00},
-  {k:'hard',   name:'困難', hp:1.60, dmg:1.50, spd:1.12, coin:1.25},
-  {k:'hell',   name:'地獄', hp:2.40, dmg:2.00, spd:1.22, coin:1.55},
+  {k:'hard',   name:'困難', hp:1.75, dmg:1.65, spd:1.15, coin:1.25},
+  {k:'hell',   name:'地獄', hp:2.80, dmg:2.30, spd:1.28, coin:1.55},
 ];
+// ---- 關卡難度曲線：第 1 關（1–10 波）輕鬆，11 波起全面陡升 ----
+function waveTier(n){ return n<=10 ? 0 : n-10; }
+function waveHpMul(n){ const t=waveTier(n); return 1 + 0.024*Math.pow(t,1.315); }
+function waveDmgMul(n){ const t=waveTier(n); return 1 + 0.012*Math.pow(t,1.10); }
+function waveSpdAdd(n){ const t=waveTier(n); return Math.min(1.00, t*0.010); }
+function waveCountBonus(n){ const t=waveTier(n); return Math.min(4, Math.floor(t/6)); }
+function waveCoinMul(n){ const t=waveTier(n); return 1 + 0.025*Math.pow(t,1.20); }
+function waveExpMul(n){ const t=waveTier(n); return 1 + 0.018*Math.pow(t,1.05); }
 function diff(){ return DIFFS.find(d=>d.k===P.diff) || DIFFS[0]; }
 const P={level:1, exp:0, coins:0, best:1, upAtk:0, upHp:0, upSpd:0,
          passCrit:0, passVamp:0, passRoll:0, passCoin:0, weapon:0, diff:'normal',
@@ -6736,7 +6817,7 @@ function spawnMonster(opts){
   let headBone=null;
   g.traverse(o=>{ if(o.isBone && /head/i.test(o.name)) headBone=o; });
   const D=diff();
-  const baseHp = (3.6 + (WAVE.n-1)*1.55) * D.hp;
+  const baseHp = (2.4 + (WAVE.n-1)*1.05) * waveHpMul(WAVE.n) * D.hp;
   let hpMul = 1, spdMul = 1, dmg = 11;
   if(boss){ hpMul=8; spdMul=0.89; dmg=24; }
   else if(kind==='archer'){ hpMul=0.7; spdMul=1.12; dmg=8; }
@@ -6746,13 +6827,13 @@ function spawnMonster(opts){
   else if(kind==='mage'){ hpMul=1.1; spdMul=0.95; dmg=12; }
   else if(kind==='slime'){ hpMul=0.55; spdMul=1.0; dmg=7; }
   else if(kind==='mimic'){ hpMul=2.6; spdMul=0.82; dmg=17; }
-  dmg=Math.round(dmg*D.dmg);
+  dmg=Math.round(dmg*D.dmg*waveDmgMul(WAVE.n));
   let hp = Math.max(1, Math.round(baseHp*hpMul*10)/10);
   if(affix==='fast') spdMul*=1.35;
   if(affix==='armor') hp=Math.round(hp*1.3*10)/10;
   const m={root,inner:g,mixer:mx,acts,cur:null,hp:hp,maxHp:hp,state:'chase',boss:boss,kind:kind,
            affix:affix,headBone:headBone,
-           speed:(1.35+Math.min(1.05,(WAVE.n-1)*0.07))*spdMul*D.spd,
+           speed:Math.min(3.0,(1.30+Math.min(1.00,(WAVE.n-1)*0.06)+waveSpdAdd(WAVE.n)))*spdMul*D.spd,
            dmg:dmg, shootCd: 1.6+Math.random(),
            atkCd:1.0+Math.random(),hitPending:0,deadT:0,atkT:0,bar:bar,
            phase2:false,doubleHit:false,proc:proc,procT:0};
@@ -6769,7 +6850,7 @@ function startWave(n){
   WAVE.n=n; WAVE.boss=(n%5===0); WAVE.t=0; WAVE.started=true;
   WAVE.grace=0.9; WAVE.clearing=false;
   clearMonsters();
-  const count=Math.min(7, 2+Math.floor((n-1)/2));
+  const count=Math.min(11, 2+Math.floor((n-1)/2)+waveCountBonus(n));
   for(let i=0;i<count;i++){
     // 波次越高，混入更多變體
     let kind='melee';
@@ -6793,10 +6874,10 @@ function startWave(n){
   G.wave=n; G.alive=WAVE.alive;
 }
 function onKill(m){
-  const exp = m.boss ? 30 : 4 + WAVE.n*1.2;
+  const exp = Math.round((m.boss ? 30 : 4 + WAVE.n*1.2) * waveExpMul(WAVE.n));
   // 金幣隨波次成長：小怪 3+1.2n+0.03n²，BOSS 40+8n（再乘難度與金幣加成）
   let coin = Math.round((m.boss ? (25 + WAVE.n*5)
-                                : (2 + WAVE.n*0.7 + WAVE.n*WAVE.n*0.015)) * diff().coin);
+                                : (2 + WAVE.n*0.7 + WAVE.n*WAVE.n*0.015)) * diff().coin * waveCoinMul(WAVE.n));
   if(P.passCoin) coin=Math.round(coin*(1+0.07*P.passCoin));
   P.exp += exp; P.coins += coin;
   maybeDrop(m);
@@ -6829,6 +6910,9 @@ const hpBar=document.getElementById('hpbar'), hurtEl=document.getElementById('hu
       toastEl=document.getElementById('toast');
 let hurtT=0, toastT=0;
 let lastHurt=-99;
+// ---- 掛機（固定波次重複刷，離線／掛著升級）----
+const FARM={on:false, wave:1, mode:'repeat'};   // mode: repeat＝固定同一波／next＝打完接下一波
+function farmNextWave(){ return (FARM.on && FARM.mode==='repeat') ? FARM.wave : WAVE.n+1; }
 // ---- 死亡懲罰：金幣歸零、等級 -1、所有技能 -1 級、回到本關第一波 ----
 const DEATH_SKILLS=['upAtk','upHp','upSpd','passCrit','passVamp','passRoll','passCoin',
                     'upPierce','upRate','upRange','upChain','upHeal'];
@@ -6840,7 +6924,7 @@ function doDeath(){
   const lvDown = P.level>1 ? 1 : 0;
   if(lvDown) P.level--;
   // 每 10 波為一關，回到本關第一波
-  const stageStart = Math.floor(Math.max(0,WAVE.n-1)/10)*10 + 1;
+  const stageStart = (FARM.on && FARM.mode==='repeat') ? FARM.wave : Math.floor(Math.max(0,WAVE.n-1)/10)*10 + 1;
   playerHp=maxHp(); G.playerHp=Math.round(playerHp);
   player.position.set(0,0,0);
   monsters.slice().forEach(m=>{ try{ scene.remove(m.root); }catch(e){} });
@@ -6902,7 +6986,7 @@ function loadExtraMon(id, setTpl, setClips, tag){
   },function(e){ G[tag+'_err']=String(e); tplPending--; maybeStart(); });
 }
 function maybeStart(){
-  if(skelReady && tplPending<=0 && !G.startedOnce){ G.startedOnce=true; startWave(WAVE.n); }
+  if(skelReady && tplPending<=0 && !G.startedOnce){ G.startedOnce=true; restoreFarm(); if(FARM.on&&FARM.mode==='repeat') WAVE.n=FARM.wave; startWave(WAVE.n); }
 }
 setTimeout(()=>{ if(!G.startedOnce){ tplPending=0; maybeStart(); } },9000);   // 保險：9 秒還沒好就直接開
 function b64ToBuf(id){
@@ -8113,6 +8197,9 @@ function tick(){
   G.lidRot=()=>{ const m=monsters.find(x=>x.kind==='mimic'); return m? +m.inner.userData.parts.hinge.rotation.x.toFixed(2) : null; };
   G.monDist=()=>{ const m=monsters.find(x=>x.kind==='mimic'); return m? +Math.hypot(player.position.x-m.root.position.x, player.position.z-m.root.position.z).toFixed(2):null; };
   G.startWave=(n)=>{ startWave(n); return WAVE.n; };   // 驗證用
+  G.farm=()=>({on:FARM.on, wave:FARM.wave, mode:FARM.mode, next:farmNextWave(), txt:(document.getElementById('farmWave')||{}).textContent});
+  G.farmSet=(w,m)=>{ if(m) FARM.mode=m; if(w) FARM.wave=w; farmClamp(); renderFarm(); return {on:FARM.on,wave:FARM.wave,mode:FARM.mode}; };
+  G.farmToggle=()=>{ toggleFarm(); return {on:FARM.on,wave:FARM.wave,mode:FARM.mode,now:WAVE.n}; };
   G.P=P; G.critPct=()=>+critChance().toFixed(3); G.drops=()=>drops.map(d=>d.type);
   G.monRef=monsters; G.shots=()=>shots.length;
   G.dropPos=()=>drops.map(d=>[+d.mesh.position.x.toFixed(2),+d.mesh.position.z.toFixed(2),d.type]);
@@ -8322,7 +8409,7 @@ function tick(){
     }
     if(WAVE.clearing && WAVE.t>0){
       WAVE.t-=dt;
-      if(WAVE.t<=0){ WAVE.clearing=false; startWave(WAVE.n+1); }
+      if(WAVE.t<=0){ WAVE.clearing=false; startWave(farmNextWave()); }
     }
   }
   if(G.water){                                  // 水面微微起伏
