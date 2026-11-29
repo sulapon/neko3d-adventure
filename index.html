@@ -7829,7 +7829,10 @@ function tick(){
   G.setAutoCam=(v)=>{ setAutoCam(v); return autoCam; };
   G.killPlayer=()=>{ playerHp=1; damagePlayer(999,{x:0,z:0}); return 1; };
   G.charge=()=>({on:!!heavyOn, t:+(chargeT||0).toFixed(3), pct:+(Math.min(1,(chargeT||0)/0.35)*100).toFixed(0)});
-  G.camState=()=>({yaw:+CAM.yaw.toFixed(2), auto:autoCam, facing:+player.rotation.y.toFixed(2)});
+  G.camState=()=>({yaw:+CAM.yaw.toFixed(2), auto:autoCam, facing:+player.rotation.y.toFixed(2),
+    behind:+(((camera.position.x-player.position.x)*Math.sin(player.rotation.y)
+            +(camera.position.z-player.position.z)*Math.cos(player.rotation.y))
+            / Math.max(0.001,Math.hypot(camera.position.x-player.position.x,camera.position.z-player.position.z))).toFixed(2)});
   G.bottles=()=>bottles.length;
   G.waveState=()=>({n:WAVE.n, alive:WAVE.alive, t:+WAVE.t.toFixed(2),
     mons:monsters.length, chase:monsters.filter(m=>m.state==='chase').length,
@@ -8124,7 +8127,8 @@ function tick(){
   }
   // 自動視角：把相機 yaw 平滑拉向角色面向（相機站在角色背後）
   if(autoCam){
-    let dyaw=player.rotation.y-CAM.yaw;
+    // 相機要站在角色「背後」：相機方位角 = -面向角（相機公式是 sin/-cos，與面向的 sin/cos 呈鏡像）
+    let dyaw=(-player.rotation.y)-CAM.yaw;
     while(dyaw>Math.PI) dyaw-=Math.PI*2;
     while(dyaw<-Math.PI) dyaw+=Math.PI*2;
     CAM.yaw += dyaw*Math.min(1, dt*3.0);
