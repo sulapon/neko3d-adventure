@@ -105,22 +105,29 @@
   .say:after{content:'';position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);
     border:9px solid transparent;border-top-color:rgba(8,18,28,.86)}
   #combo{position:fixed;left:56%;top:112px;transform:translateX(-50%) scale(1);z-index:25;
-    pointer-events:none;color:#ffd76a;font-weight:900;font-size:26px;letter-spacing:2px;
-    padding:3px 14px;border-radius:14px;background:rgba(6,14,22,.55);
-    text-shadow:0 3px 10px #000c,0 0 18px #ff9f2e88;opacity:0;transition:opacity .18s,transform .12s}
+    pointer-events:none;color:#ffd76a;font-weight:900;font-size:17px;letter-spacing:2px;
+    padding:0;border-radius:0;background:none;
+    text-shadow:0 2px 8px #000c,0 0 14px #ff9f2e88;opacity:0;transition:opacity .18s,transform .12s}
   #combo.on{opacity:1}
   .dmg{position:absolute;left:0;top:0;font-weight:900;font-size:20px;text-shadow:0 2px 6px #000c;
     will-change:transform,opacity}
   #shop{position:fixed;inset:0;display:none;z-index:70;background:#04101af2;color:#eaf6ff;padding:20px 16px;overflow:auto}
   #shop h3{margin:0 0 4px;font-size:22px;letter-spacing:2px}
   #shop .coin{font-size:14px;color:#ffd76a;margin-bottom:14px}
-  .shopRow{display:flex;align-items:center;gap:10px;background:#0d2233;border:1px solid #2a5570;
+  .shopRow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#0d2233;border:1px solid #2a5570;
     border-radius:12px;padding:12px 14px;margin-bottom:10px}
+  .shopRow>div:first-child{flex:1 1 118px;min-width:0}
   .shopRow .nm{font-size:16px;font-weight:700}
   .shopRow .sub{font-size:12px;color:#8fb6cf;margin-top:2px}
-  .buy{margin-left:auto;background:#7fd8ff;color:#04202e;font-weight:800;border-radius:10px;
-    padding:11px 16px;font-size:15px;border:none;min-width:96px}
+  .buy{background:#7fd8ff;color:#04202e;font-weight:800;border-radius:10px;
+    padding:11px 12px;font-size:15px;border:none;min-width:92px}
   .buy:disabled{background:#2c4256;color:#7d93a5}
+  .buyGrp{margin-left:auto;display:flex;gap:6px;align-items:center}
+  .buy10{background:#5aa9e6;color:#04202e;font-weight:800;border-radius:10px;
+    padding:11px 10px;font-size:14px;border:none;min-width:52px}
+  .buyMax{background:#ffd76a;color:#2b1a00;font-weight:900;border-radius:10px;
+    padding:11px 10px;font-size:14px;border:none;min-width:56px}
+  .buy10:disabled,.buyMax:disabled{background:#2c4256;color:#7d93a5}
   #sysPanel{position:fixed;inset:0;display:none;z-index:70;background:#04101af2;color:#eaf6ff;padding:20px 16px;overflow:auto}
   #sysPanel h3{margin:0 0 10px;font-size:22px;letter-spacing:2px}
   #farmRow{display:flex;align-items:center;gap:10px;margin:6px 0 4px}
@@ -270,7 +277,7 @@
     .tbtn{padding:6px 10px;font-size:12px}
     #zoombar{top:44px;padding:6px 10px}
     #zoom{width:86px}
-    #combo{top:96px;font-size:22px}
+    #combo{top:96px;font-size:15px}
     #stat{font-size:11px}
   }
 </style>
@@ -6320,6 +6327,18 @@ const SHOP_ITEMS=[
 // 價格曲線：base × 1.10^等級（比原本 1.085 陡，滿級約 base×13780）
 function costOf(it){ return Math.round(it.base*Math.pow(1.10, it.lvl())); }
 const shopEl=document.getElementById('shop');
+function buyLevels(it, n){          // n=1 / 10 / Infinity(MAX)
+  let bought=0;
+  while(bought<n){
+    if(it.max && it.lvl()>=it.max) break;
+    const c=costOf(it);
+    if(P.coins<c) break;
+    P.coins-=c; it.buy(); bought++;
+  }
+  if(bought){ sfx('hit'); renderShop(); updateHud(); saveGame(); }
+  else sfx('hit');
+  return bought;
+}
 function renderShop(){
   const box=document.getElementById('shopRows');
   box.innerHTML='';
@@ -6329,16 +6348,21 @@ function renderShop(){
     const row=document.createElement('div'); row.className='shopRow';
     row.innerHTML='<div><div class="nm">'+it.name+'</div><div class="sub">等級 '+
       lv+'/'+(it.max||MAX_LV)+'</div></div>';
+    const grp=document.createElement('div'); grp.className='buyGrp';
     const b=document.createElement('button'); b.className='buy';
     b.textContent = full ? '已滿' : ('🪙 '+c);
     b.disabled = full || P.coins<c;
-    b.addEventListener('click',()=>{
-      if(it.max&&it.lvl()>=it.max) return;
-      if(P.coins<costOf(it)) return;
-      P.coins-=costOf(it); it.buy();
-      sfx('hit'); renderShop(); updateHud(); saveGame();
-    });
-    row.appendChild(b); box.appendChild(row);
+    b.addEventListener('click',()=>{ buyLevels(it,1); });
+    const b10=document.createElement('button'); b10.className='buy10';
+    b10.textContent='+10';
+    b10.disabled = full || P.coins<c;
+    b10.addEventListener('click',()=>{ buyLevels(it,10); });
+    const bmx=document.createElement('button'); bmx.className='buyMax';
+    bmx.textContent='MAX';
+    bmx.disabled = full || P.coins<c;
+    bmx.addEventListener('click',()=>{ buyLevels(it,Infinity); });
+    grp.appendChild(b); grp.appendChild(b10); grp.appendChild(bmx);
+    row.appendChild(grp); box.appendChild(row);
   });
   document.getElementById('shopCoins').textContent=P.coins;
 }
@@ -8264,6 +8288,7 @@ function tick(){
   G.lidRot=()=>{ const m=monsters.find(x=>x.kind==='mimic'); return m? +m.inner.userData.parts.hinge.rotation.x.toFixed(2) : null; };
   G.monDist=()=>{ const m=monsters.find(x=>x.kind==='mimic'); return m? +Math.hypot(player.position.x-m.root.position.x, player.position.z-m.root.position.z).toFixed(2):null; };
   G.startWave=(n)=>{ startWave(n); return WAVE.n; };   // 驗證用
+  G.shopBuy=(name,n)=>{ const it=SHOP_ITEMS.find(x=>x.name.indexOf(name)>=0); if(!it) return -1; return buyLevels(it, n); };
   G.buffBanner=()=>{ const el=document.getElementById('buffBanner'); return {show:el.classList.contains('show'), txt:document.getElementById('buffTxt').textContent, color:document.getElementById('buffTxt').style.color}; };
   G.mimicBuff=()=>{ grantMimicBuff(); return G.buffs(); };
   G.buffs=()=>({hp:(P.buffHp||0), atk:+(P.buffAtk||0).toFixed(2), maxHp:maxHp(), atkDmg:atkDmg(),
