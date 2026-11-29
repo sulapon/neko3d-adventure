@@ -14,7 +14,7 @@
   #hud{position:fixed;left:12px;top:10px;color:#e8eefc;font-size:13px;line-height:1.55;
     text-shadow:0 1px 3px #000a;pointer-events:none}
   #hud b{color:#7fe3ff}
-  #mm{position:fixed;left:8px;top:132px;width:112px;height:112px;border-radius:12px;
+  #mm{position:fixed;left:8px;top:140px;width:112px;height:112px;border-radius:12px;
     transition:width .18s,height .18s,opacity .18s;
     background:rgba(8,16,24,.52);border:1px solid #ffffff2e;z-index:45;
     backdrop-filter:blur(2px);pointer-events:auto;cursor:zoom-in;
@@ -75,7 +75,7 @@
   #mmBigTip{position:absolute;bottom:24px;left:0;right:0;text-align:center;color:#cfe3ff;
     font-size:15px;letter-spacing:1px;opacity:.85}
   @media (orientation:landscape) and (pointer:coarse){
-    #mm{width:92px;height:92px;top:112px;left:6px}
+    #mm{width:92px;height:92px;top:136px;left:6px}
     #mm.small{width:46px;height:46px}
   }
   #hpwrap{width:150px;height:9px;border-radius:5px;background:#0006;border:1px solid #ffffff33;
@@ -94,11 +94,11 @@
   #topbar{z-index:60}
   #camBtn.auto{background:linear-gradient(180deg,#3ddc84,#1fa35f);color:#04220f;
     box-shadow:0 0 0 2px #7dffb0,0 0 14px #3ddc84}
-  #hudTop{display:flex;align-items:flex-start;gap:12px}
+  #hudTop{display:block}
   #hudHp{flex:0 0 auto}
-  #hudSide{display:flex;flex-direction:column;justify-content:center;gap:1px;min-height:34px}
-  #stat2{font-size:13px;color:#eaf6ff;letter-spacing:.4px;white-space:pre-line;line-height:1.32}
-  #stat3{font-size:11px;color:#9fc4e0;letter-spacing:.3px;white-space:nowrap}
+  #hudSide{display:flex;flex-direction:column;gap:0;margin-top:3px}
+  #stat2{font-size:12.5px;color:#eaf6ff;letter-spacing:.4px;white-space:pre-line;line-height:1.26}
+  #stat3{font-size:11px;color:#9fc4e0;letter-spacing:.3px;white-space:nowrap;line-height:1.2}
   #expwrap{width:152px;height:5px;border-radius:3px;background:#0b1a2a99;margin-top:4px;overflow:hidden}
   #expbar{display:block;height:100%;width:0%;background:linear-gradient(90deg,#ffd76a,#ff9f2e);transition:width .2s}
   #dmgLayer{position:fixed;inset:0;pointer-events:none;z-index:30;overflow:hidden}
@@ -250,7 +250,7 @@
     color:#dbeaff;font-size:25px;line-height:1;font-weight:600;backdrop-filter:blur(6px)}
   #fs{font-size:14px;letter-spacing:1px;padding:0 12px}
   .tbtn:active{background:#6fd0ff88}
-  #zoombar{position:fixed;right:12px;top:52px;display:flex;align-items:center;gap:8px;
+  #zoombar{position:fixed;right:12px;top:70px;display:flex;align-items:center;gap:8px;
     padding:8px 12px;border-radius:12px;background:#0b1a2ecc;border:1px solid #ffffff2e;
     backdrop-filter:blur(6px);z-index:30;color:#cfe3ff;font-size:12px}
   #zoom{-webkit-appearance:none;appearance:none;width:104px;height:4px;border-radius:2px;
@@ -313,10 +313,14 @@
     .tbtn{min-width:38px;height:38px;padding:0 8px;font-size:24px}
     .tbtn.icn{width:38px;height:38px}
     #fs{font-size:13px;padding:0 10px}
-    #zoombar{top:44px;padding:6px 10px}
+    #zoombar{top:62px;padding:6px 10px}
     #zoom{width:86px}
     #combo{top:126px;font-size:15px}
     #stat{font-size:11px}
+  }
+  @media (orientation:portrait){
+    #bossBar{top:138px;left:calc(50% + 46px);width:min(56vw,300px)}
+    #combo{top:178px}
   }
 </style>
 </head>
@@ -333,10 +337,10 @@
       <div id="hpwrap"><i id="hpbar"></i></div>
       <div id="expwrap"><i id="expbar"></i></div>
     </div>
-    <div id="hudSide">
-      <div id="stat2">第 1 波 · Lv.1 · 🪙 0</div>
-      <div id="stat3">難度 普通 · 最高 1 波</div>
-    </div>
+  </div>
+  <div id="hudSide">
+    <div id="stat2">第 1 波 · Lv.1 · 🪙 0</div>
+    <div id="stat3">難度 普通 · 最高 1 波</div>
   </div>
 </div>
 <canvas id="mm" width="240" height="240"></canvas>
@@ -6366,7 +6370,8 @@ function updateDmg(dt){
 }
 function updateHud(){
   const el=document.getElementById('stat2');
-  if(el) el.textContent='第 '+WAVE.n+' 波\nLv.'+P.level+'\n🪙 '+P.coins+((P.weapon||0)>0?'　⚔️'+P.weapon:'');
+  const _txt='第 '+WAVE.n+' 波\nLv.'+P.level+'\n🪙 '+P.coins+((P.weapon||0)>0?'　⚔️'+P.weapon:'');
+  if(el && el.textContent!==_txt){ el.textContent=_txt; setTimeout(layoutMm,0); }   // 文字變高時小地圖自動讓開
   const el3=document.getElementById('stat3');
   if(el3) el3.textContent='難度 '+diff().name+' · 最高 '+P.best+' 波'
     + (FARM.on?(' · 掛機'+(FARM.mode==='repeat'?'重複':'接續')+' '+FARM.wave+' 波'):'');
