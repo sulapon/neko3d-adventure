@@ -14,10 +14,21 @@
   #hud{position:fixed;left:12px;top:10px;color:#e8eefc;font-size:13px;line-height:1.55;
     text-shadow:0 1px 3px #000a;pointer-events:none}
   #hud b{color:#7fe3ff}
-  #mm{position:fixed;left:8px;top:86px;width:112px;height:112px;border-radius:12px;
+  #mm{position:fixed;left:8px;top:132px;width:112px;height:112px;border-radius:12px;
+    transition:width .18s,height .18s,opacity .18s;
     background:rgba(8,16,24,.52);border:1px solid #ffffff2e;z-index:45;
     backdrop-filter:blur(2px);pointer-events:auto;cursor:zoom-in;
     box-shadow:0 2px 10px #0006}
+  #deadOv{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;
+    background:radial-gradient(circle at 50% 45%,rgba(90,0,0,.55),rgba(0,0,0,.88));pointer-events:none}
+  #deadOv.on{display:flex;animation:dIn .3s ease-out}
+  @keyframes dIn{from{opacity:0}to{opacity:1}}
+  #deadOv .dbox{text-align:center;padding:22px 30px;border-radius:16px;
+    background:rgba(20,6,6,.82);border:1px solid #ff5a4a55;box-shadow:0 12px 40px #000a}
+  #deadOv .dttl{font-size:26px;font-weight:900;color:#ff6b5a;margin-bottom:12px;letter-spacing:2px}
+  #deadOv .drow{font-size:15px;color:#f0d8d8;margin:5px 0}
+  #deadOv .drow b{color:#ffd76a}
+  #deadOv .dsub{margin-top:12px;font-size:13px;color:#ffb4a0}
   #bossBar{position:fixed;left:50%;top:8px;transform:translateX(-50%);width:min(62vw,420px);
     z-index:46;display:none;flex-direction:column;align-items:center;gap:3px;pointer-events:none}
   #bossBar.on{display:flex}
@@ -26,6 +37,14 @@
     border:1px solid #ff6b4a66;overflow:hidden;box-shadow:0 2px 8px #0007}
   #bossFill{height:100%;width:100%;border-radius:5px;
     background:linear-gradient(90deg,#ff3b30,#ff8a00);transition:width .12s linear}
+  #heavy .chg{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none;opacity:0}
+  #heavy.charging .chg{opacity:1}
+  #heavy .chg>i{position:absolute;left:0;bottom:0;width:100%;height:0%;
+    background:linear-gradient(0deg,rgba(120,255,140,.85),rgba(255,230,80,.85));transition:height .05s linear}
+  #heavy .chgtxt{position:absolute;left:50%;bottom:-15px;transform:translateX(-50%);
+    font-size:10px;color:#cfe8cf;white-space:nowrap;pointer-events:none;text-shadow:0 1px 3px #000}
+  #heavy.rdy{box-shadow:0 0 0 3px #7dff9a,0 0 18px #7dff9a;animation:rdyPulse .5s infinite alternate}
+  @keyframes rdyPulse{from{box-shadow:0 0 0 2px #7dff9a,0 0 8px #7dff9a}to{box-shadow:0 0 0 4px #b6ffc4,0 0 26px #b6ffc4}}
   .cdwrap{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none}
   .cdwrap>i{position:absolute;left:0;bottom:0;width:100%;height:0%;
     background:rgba(0,0,0,.52);transition:height .06s linear}
@@ -40,6 +59,11 @@
     #dirHint{bottom:96px}
     #dirArrow{font-size:24px}
   }
+  #mm.small{width:52px;height:52px;opacity:.9}
+  #mmMin{position:fixed;z-index:47;width:24px;height:24px;border-radius:50%;
+    background:rgba(8,16,28,.86);border:1px solid #ffffff55;color:#cfe3ff;
+    font-size:12px;display:flex;align-items:center;justify-content:center;
+    cursor:pointer;user-select:none;box-shadow:0 2px 6px #0007}
   #mmBig{position:fixed;inset:0;z-index:70;display:none;align-items:center;justify-content:center;
     background:rgba(4,10,16,.78);backdrop-filter:blur(3px);pointer-events:auto}
   #mmBig.on{display:flex}
@@ -48,7 +72,8 @@
   #mmBigTip{position:absolute;bottom:24px;left:0;right:0;text-align:center;color:#cfe3ff;
     font-size:15px;letter-spacing:1px;opacity:.85}
   @media (orientation:landscape) and (pointer:coarse){
-    #mm{width:92px;height:92px;top:70px;left:6px}
+    #mm{width:92px;height:92px;top:112px;left:6px}
+    #mm.small{width:46px;height:46px}
   }
   #hpwrap{width:150px;height:9px;border-radius:5px;background:#0006;border:1px solid #ffffff33;
     margin-top:6px;overflow:hidden}
@@ -64,6 +89,8 @@
     background:#7fd8ff;color:#04202e;font-size:20px;font-weight:800;letter-spacing:2px;
     border:2px solid #eaffff;box-shadow:0 6px 20px #0008;cursor:pointer}
   #topbar{z-index:60}
+  #camBtn.auto{background:linear-gradient(180deg,#3ddc84,#1fa35f);color:#04220f;
+    box-shadow:0 0 0 2px #7dffb0,0 0 14px #3ddc84}
   #stat2{font-size:13px;color:#eaf6ff;margin-top:3px;letter-spacing:.4px}
   #expwrap{width:152px;height:5px;border-radius:3px;background:#0b1a2a99;margin-top:4px;overflow:hidden}
   #expbar{display:block;height:100%;width:0%;background:linear-gradient(90deg,#ffd76a,#ff9f2e);transition:width .2s}
@@ -193,10 +220,18 @@
   <div id="expwrap"><i id="expbar"></i></div>
 </div>
 <canvas id="mm" width="240" height="240"></canvas>
+<div id="mmMin" title="縮小/展開地圖">▾</div>
+<div id="deadOv"><div class="dbox">
+  <div class="dttl">💀 你倒下了</div>
+  <div class="drow">金幣全失 <b id="dCoin">-0</b></div>
+  <div class="drow">等級 <b id="dLv">-1</b></div>
+  <div class="drow">所有技能 <b id="dSk">-0 級</b></div>
+  <div class="dsub">回到 <b id="dWave">第 1 波</b> 重新開始…</div>
+</div></div>
 <div id="bossBar"><div id="bossName">BOSS</div><div id="bossWrap"><div id="bossFill"></div></div></div>
 <div id="dirHint"><div id="dirArrow">▲</div><div id="dirTxt">最近怪物</div></div>
 <div id="mmBig"><canvas id="mmBigCv" width="720" height="720"></canvas><div id="mmBigTip">點畫面任何位置關閉</div></div>
-<div id="topbar"><div class="tbtn" id="shopBtn">🛒</div><div class="tbtn" id="pause">⏸</div><div class="tbtn" id="mus">🎵</div><div class="tbtn" id="snd">🔊</div><div class="tbtn" id="fs">全屏</div></div>
+<div id="topbar"><div class="tbtn" id="camBtn">🎥</div><div class="tbtn" id="shopBtn">🛒</div><div class="tbtn" id="pause">⏸</div><div class="tbtn" id="mus">🎵</div><div class="tbtn" id="snd">🔊</div><div class="tbtn" id="fs">全屏</div></div>
 <div id="zoombar">鏡頭 <input id="zoom" type="range" min="22" max="120" step="1" value="50"><span id="zoomv">5.0</span></div>
 <div id="hurt"></div>
 <div id="pauseOv">已暫停<small>按下方按鈕繼續</small><div id="resume">▶ 繼續</div></div><div id="toast"></div>
@@ -231,7 +266,7 @@
 <div id="pad"><div id="stick"></div></div>
 <div id="extra">
   <div class="btn" id="roll">🌀<div class="cdwrap"><i></i></div></div>
-  <div class="btn" id="heavy">⚡<div class="cdwrap"><i></i></div></div>
+  <div class="btn" id="heavy">⚡<div class="chg"><i></i></div><span class="chgtxt">0.35s</span><div class="cdwrap"><i></i></div></div>
 </div>
 <div id="btns">
   <div class="btn" id="run">跑</div>
@@ -6037,22 +6072,24 @@ function updateHud(){
   const sc=document.getElementById('shopCoins');
   if(sc) sc.textContent=P.coins;
 }
+const MAX_LV=100;
 const SHOP_ITEMS=[
-  {k:'atk', name:'攻擊力 +0.5',  base:30, max:99, lvl:()=>P.upAtk, buy:()=>{ P.upAtk++; }},
-  {k:'hp',  name:'最大血量 +25', base:25, max:99, lvl:()=>P.upHp,  buy:()=>{ P.upHp++; playerHp=Math.min(maxHp(),playerHp+25); }},
-  {k:'spd', name:'移動速度 +0.35',base:40, max:99, lvl:()=>P.upSpd, buy:()=>{ P.upSpd++; }},
+  {k:'atk', name:'攻擊力 +0.35',  base:30,  max:MAX_LV, lvl:()=>P.upAtk, buy:()=>{ P.upAtk++; }},
+  {k:'hp',  name:'最大血量 +18',  base:25,  max:MAX_LV, lvl:()=>P.upHp,  buy:()=>{ P.upHp++; playerHp=Math.min(maxHp(),playerHp+18); }},
+  {k:'spd', name:'移動速度 +0.05', base:40, max:MAX_LV, lvl:()=>P.upSpd, buy:()=>{ P.upSpd++; }},
   // ---- 被動技能 ----
-  {k:'crit', name:'暴擊強化 +6%', base:120, max:4, lvl:()=>P.passCrit, buy:()=>{ P.passCrit++; }},
-  {k:'vamp', name:'吸血（命中回血）', base:150, max:3, lvl:()=>P.passVamp, buy:()=>{ P.passVamp++; }},
-  {k:'roll', name:'翻滾回血 +8 HP', base:100, max:3, lvl:()=>P.passRoll, buy:()=>{ P.passRoll++; }},
-  {k:'coin', name:'金幣加成 +25%', base:130, max:3, lvl:()=>P.passCoin, buy:()=>{ P.passCoin++; }},
+  {k:'crit', name:'暴擊 +0.7%',   base:120, max:MAX_LV, lvl:()=>P.passCrit, buy:()=>{ P.passCrit++; }},
+  {k:'vamp', name:'吸血 +0.33/次', base:150, max:MAX_LV, lvl:()=>P.passVamp, buy:()=>{ P.passVamp++; }},
+  {k:'roll', name:'翻滾回血 +2',   base:100, max:MAX_LV, lvl:()=>P.passRoll, buy:()=>{ P.passRoll++; }},
+  {k:'coin', name:'金幣 +10%',     base:130, max:MAX_LV, lvl:()=>P.passCoin, buy:()=>{ P.passCoin++; }},
   // ---- 可樂專屬技能 ----
-  {k:'pierce', name:'可樂穿透 +1 隻', base:170, max:3, lvl:()=>P.upPierce, buy:()=>{ P.upPierce++; }},
-  {k:'rate',   name:'攻速 +12%', base:130, max:5, lvl:()=>P.upRate, buy:()=>{ P.upRate++; }},
-  {k:'range',  name:'射程 +18%', base:110, max:4, lvl:()=>P.upRange, buy:()=>{ P.upRange++; }},
-  {k:'chain',  name:'瓶裝可樂連鎖 +1 跳', base:200, max:3, lvl:()=>P.upChain, buy:()=>{ P.upChain++; }},
+  {k:'pierce', name:'可樂穿透 +1 隻', base:170, max:MAX_LV, lvl:()=>P.upPierce, buy:()=>{ P.upPierce++; }},
+  {k:'rate',   name:'攻速 +2%',      base:130, max:MAX_LV, lvl:()=>P.upRate, buy:()=>{ P.upRate++; }},
+  {k:'range',  name:'射程 +2.5%',    base:110, max:MAX_LV, lvl:()=>P.upRange, buy:()=>{ P.upRange++; }},
+  {k:'chain',  name:'可樂連鎖 +1 跳', base:200, max:MAX_LV, lvl:()=>P.upChain, buy:()=>{ P.upChain++; }},
 ];
-function costOf(it){ return Math.round(it.base*Math.pow(1.55,it.lvl())); }
+// 價格曲線：base × 1.085^等級（滿級約 base×3600，配合後期金幣收入）
+function costOf(it){ return Math.round(it.base*Math.pow(1.085, it.lvl())); }
 const shopEl=document.getElementById('shop');
 function renderShop(){
   const box=document.getElementById('shopRows');
@@ -6062,7 +6099,7 @@ function renderShop(){
     const lv=it.lvl(), full=(it.max&&lv>=it.max);
     const row=document.createElement('div'); row.className='shopRow';
     row.innerHTML='<div><div class="nm">'+it.name+'</div><div class="sub">等級 '+
-      lv+(it.max&&it.max<90?('/'+it.max):'')+'</div></div>';
+      lv+'/'+(it.max||MAX_LV)+'</div></div>';
     const b=document.createElement('button'); b.className='buy';
     b.textContent = full ? '已滿' : ('🪙 '+c);
     b.disabled = full || P.coins<c;
@@ -6196,6 +6233,7 @@ function closeShop(){
   shopEl.style.display='none'; G.shopOpen=false;
   setPause(false);
 }
+document.getElementById('camBtn').addEventListener('click',()=>{ setAutoCam(!autoCam); });
 document.getElementById('shopBtn').addEventListener('click',()=>{
   if(G.shopOpen) closeShop(); else openShop();
 });
@@ -6270,13 +6308,16 @@ function diff(){ return DIFFS.find(d=>d.k===P.diff) || DIFFS[0]; }
 const P={level:1, exp:0, coins:0, best:1, upAtk:0, upHp:0, upSpd:0,
          passCrit:0, passVamp:0, passRoll:0, passCoin:0, weapon:0, diff:'normal',
          upPierce:0, upRate:0, upRange:0, upChain:0};
-function pierceN(){ return P.upPierce||0; }
-function atkRateMul(){ return 1 + (P.upRate||0)*0.12; }
-function rangeMul(){ return 1 + (P.upRange||0)*0.18; }
-function chainN(){ return P.upChain||0; }
-function maxHp(){ return Math.round(100 + P.upHp*25 + (P.level-1)*12); }
-function atkDmg(){ return +(1 + P.upAtk*0.5 + (P.level-1)*0.25 + (P.weapon||0)*0.4).toFixed(2); }
-function spdBonus(){ return P.upSpd*0.35; }
+// ---- 100 級養成：每級數值（滿級效果）----
+function pierceN(){ return P.upPierce||0; }                              // 滿級 100 穿透
+function atkRateMul(){ return 1 + (P.upRate||0)*0.02; }                  // 滿級 +200%（3 倍速）
+function rangeMul(){ return 1 + (P.upRange||0)*0.025; }                  // 滿級 +250%（3.5 倍）
+function chainN(){ return P.upChain||0; }                                // 滿級 100 跳
+function maxHp(){ return Math.round(100 + P.upHp*18 + (P.level-1)*12); } // 滿級 +1800
+function atkDmg(){ return +(1 + P.upAtk*0.35 + (P.level-1)*0.25 + (P.weapon||0)*0.4).toFixed(2); } // 滿級 +35
+function spdBonus(){ return P.upSpd*0.05; }                              // 滿級 +5
+function vampHeal(){ return +(2 + (P.passVamp||0)*0.33).toFixed(1); }    // 滿級 ~35
+function rollHeal(){ return Math.round(4 + (P.passRoll||0)*2); }         // 滿級 204
 function expNeed(){ return 40 + (P.level-1)*30; }
 function saveGame(){
   try{ localStorage.setItem(SAVE_KEY, JSON.stringify({P:P, wave:WAVE.n, hp:Math.round(playerHp)})); }catch(e){}
@@ -6587,8 +6628,10 @@ function startWave(n){
 }
 function onKill(m){
   const exp = m.boss ? 45 : 8 + WAVE.n*2;
-  let coin = Math.round((m.boss ? 40 : 3 + Math.floor(WAVE.n*0.8)) * diff().coin);
-  if(P.passCoin) coin=Math.round(coin*(1+0.25*P.passCoin));   // 必須用 let：const 會在買了金幣加成後拋錯、整個擊殺獎勵消失
+  // 金幣隨波次成長：小怪 3+1.2n+0.03n²，BOSS 40+8n（再乘難度與金幣加成）
+  let coin = Math.round((m.boss ? (40 + WAVE.n*8)
+                                : (3 + WAVE.n*1.2 + WAVE.n*WAVE.n*0.03)) * diff().coin);
+  if(P.passCoin) coin=Math.round(coin*(1+0.10*P.passCoin));
   P.exp += exp; P.coins += coin;
   maybeDrop(m);
   if(m.boss && (P.weapon||0)<5){
@@ -6620,6 +6663,38 @@ const hpBar=document.getElementById('hpbar'), hurtEl=document.getElementById('hu
       toastEl=document.getElementById('toast');
 let hurtT=0, toastT=0;
 let lastHurt=-99;
+// ---- 死亡懲罰：金幣歸零、等級 -1、所有技能 -1 級、回到本關第一波 ----
+const DEATH_SKILLS=['upAtk','upHp','upSpd','passCrit','passVamp','passRoll','passCoin',
+                    'upPierce','upRate','upRange','upChain'];
+function doDeath(){
+  const lostCoins=P.coins;
+  let dropped=0;
+  DEATH_SKILLS.forEach(k=>{ if((P[k]||0)>0){ P[k]--; dropped++; } });
+  P.coins=0;
+  const lvDown = P.level>1 ? 1 : 0;
+  if(lvDown) P.level--;
+  // 每 10 波為一關，回到本關第一波
+  const stageStart = Math.floor(Math.max(0,WAVE.n-1)/10)*10 + 1;
+  playerHp=maxHp(); G.playerHp=Math.round(playerHp);
+  player.position.set(0,0,0);
+  monsters.slice().forEach(m=>{ try{ scene.remove(m.root); }catch(e){} });
+  monsters.length=0; WAVE.alive=0; WAVE.clearing=false; WAVE.t=0;
+  WAVE.grace=99;   // 死亡後不判定清波（否則會白送清波獎勵），startWave 會重設
+  try{ sfx('death'); }catch(e){}
+  const ov=document.getElementById('deadOv');
+  if(ov){
+    document.getElementById('dCoin').textContent='-'+lostCoins;
+    document.getElementById('dLv').textContent=lvDown?'-1':'±0';
+    document.getElementById('dSk').textContent='-'+dropped+' 級';
+    document.getElementById('dWave').textContent='第 '+stageStart+' 波';
+    ov.classList.add('on');
+  }
+  updateHud(); saveGame();
+  setTimeout(()=>{
+    if(ov) ov.classList.remove('on');
+    startWave(stageStart);
+  }, 2600);
+}
 function damagePlayer(v,from){
   try{ if(vibOn && navigator.vibrate) navigator.vibrate(45); }catch(e){}
   const now=performance.now();
@@ -6637,12 +6712,7 @@ function damagePlayer(v,from){
   playerHp=Math.max(0,playerHp-v);
   hurtT=0.35; G.playerHp=Math.round(playerHp);
   dmgAt(player.position.clone().setY(2.3), '-'+v, '#ff6b6b', 22);
-  if(playerHp<=0){
-    playerHp=maxHp(); G.playerHp=Math.round(playerHp);
-    player.position.set(0,0,0);
-    toastEl.textContent='你被骷髏擊倒了　回到中央';
-    toastEl.style.opacity='1'; toastT=2.0;
-  }
+  if(playerHp<=0){ doDeath(); }
 }
 
 // 載入骷髏 GLB
@@ -6863,6 +6933,7 @@ cvs.addEventListener('pointermove',e=>{
   if(e.pointerId!==dragId) return;
   const dx=e.clientX-lastX, dy=e.clientY-lastY;
   lastX=e.clientX; lastY=e.clientY;
+  if(autoCam && Math.abs(dx)>0.5) setAutoCam(false,true);
   CAM.yaw -= dx*0.006;
   CAM.pitch=Math.max(CAM.minPitch,Math.min(CAM.maxPitch,CAM.pitch+dy*0.005));
 });
@@ -7013,6 +7084,14 @@ syncZoomUI();
 // ---------- 攻擊（三段連擊 / 翻滾 / 蓄力重擊） ----------
 let attacking=false, attackT=0, didHit=false;
 let comboStep=0, comboT=0, queued=false;
+let autoCam=false;
+function setAutoCam(on,silent){
+  autoCam=!!on;
+  const b=document.getElementById('camBtn');
+  if(b) b.classList.toggle('auto',autoCam);
+  if(!silent) toast(autoCam?'自動視角：開啟（相機跟著角色面向轉）':'自動視角：關閉（可自由拖曳）');
+  G.autoCam=autoCam;
+}
 let rolling=false, rollT=0, rollCd=0, rollDir={x:0,z:1};
 let heavyOn=false, chargeT=0, heavyLock=0;
 let curAtkMul=1, curRange=2.3, curKb=0.35, atkDur=0.86, atkHitT=0.28;
@@ -7020,7 +7099,7 @@ let ixLast=0, izLast=0;
 // 手感：命中停頓 / 震屏 / 暴擊 / 連擊計量
 let hitStop=0, shakeAmt=0;
 let comboCount=0, comboTimer=0;
-function critChance(){ return 0.12 + P.passCrit*0.06; }
+function critChance(){ return Math.min(0.85, 0.12 + P.passCrit*0.007); }   // 滿級 82%
 function comboBonus(){ return Math.min(0.5, Math.floor(comboCount/10)*0.05); }
 function addShake(v){ shakeAmt=Math.min(0.55, shakeAmt+v); }
 function hitFeel(strength){
@@ -7087,7 +7166,7 @@ function roll(){
   rollDir={x:dx,z:dz}; rolling=true; rollT=0;
   playAtk(1.9); G.rolls=(G.rolls||0)+1;
   sfx('roll');
-  if(P.passRoll) playerHp=Math.min(maxHp(), playerHp+8*P.passRoll);
+  if(P.passRoll) playerHp=Math.min(maxHp(), playerHp+rollHeal());
 }
 function heavyStart(){ if(!G.ready||rolling||attacking||heavyLock>0) return; heavyOn=true; chargeT=0; }
 function heavyRelease(){
@@ -7117,7 +7196,7 @@ function dealDamage(m, mul, kb, fromX, fromZ){
   sfx(crit?'crit':'hit');
   hitFeel(mul>=1.8?2:1);
   comboCount++; comboTimer=2.6;
-  if(P.passVamp && Math.random()<0.35){ playerHp=Math.min(maxHp(),playerHp+P.passVamp*2); }
+  if(P.passVamp && Math.random()<0.35){ playerHp=Math.min(maxHp(),playerHp+vampHeal()); }
   const kx=m.root.position.x-fromX, kz=m.root.position.z-fromZ;
   const kd=Math.hypot(kx,kz)||1;
   const kbMul=(m.kind==='giant'?0.35:(m.boss?0.55:1));
@@ -7229,6 +7308,33 @@ function updateSprays(dt){
 // ---------- 小地圖 ----------
 const mmEl=document.getElementById('mm');
 const mmCtx=mmEl?mmEl.getContext('2d'):null;
+// ---- 小地圖排版：自動排在 HUD（血條＋經驗條）下方，並提供縮小按鈕 ----
+const mmMinBtn=document.getElementById('mmMin');
+let mmSmall=false;
+function layoutMm(){
+  if(!mmEl) return;
+  const hud=document.getElementById('hud');
+  let top=132;
+  if(hud){ const r=hud.getBoundingClientRect(); if(r.height>10) top=Math.round(r.bottom+10); }
+  mmEl.style.top=top+'px';
+  if(mmMinBtn){
+    const r2=mmEl.getBoundingClientRect();
+    mmMinBtn.style.left=Math.round(r2.right-20)+'px';
+    mmMinBtn.style.top=Math.round(r2.top-7)+'px';
+  }
+}
+if(mmMinBtn){
+  mmMinBtn.addEventListener('click',e=>{
+    e.stopPropagation(); e.preventDefault();
+    mmSmall=!mmSmall;
+    mmEl.classList.toggle('small',mmSmall);
+    mmMinBtn.textContent=mmSmall?'▸':'▾';
+    setTimeout(layoutMm,220);
+  });
+}
+window.addEventListener('resize',()=>setTimeout(layoutMm,80));
+window.addEventListener('orientationchange',()=>setTimeout(layoutMm,320));
+setTimeout(layoutMm,300); setTimeout(layoutMm,1500);
 const MM_RANGE=42;          // 顯示半徑（世界單位）
 const MM_COLORS={melee:'#ff5a5a', archer:'#ffd84a', giant:'#c0392b', elite:'#c77dff',
                  elf:'#4ade80', mage:'#a78bfa', slime:'#34d399', mimic:'#ffb020'};
@@ -7560,7 +7666,7 @@ function hitCheck(){
       sfx(crit?'crit':'hit');
       hitFeel(curAtkMul>=1.8?2:1);
       comboCount++; comboTimer=2.6;
-      if(P.passVamp && Math.random()<0.35){ playerHp=Math.min(maxHp(),playerHp+P.passVamp*2); }
+      if(P.passVamp && Math.random()<0.35){ playerHp=Math.min(maxHp(),playerHp+vampHeal()); }
       const kx=m.root.position.x-px, kz=m.root.position.z-pz;
       const kd=Math.hypot(kx,kz)||1;
       const kbMul=(m.kind==='giant'?0.35:(m.boss?0.55:1));
@@ -7597,6 +7703,9 @@ const bossFillEl=document.getElementById('bossFill');
 const bossNameEl=document.getElementById('bossName');
 const rollCdEl=document.querySelector('#roll .cdwrap>i');
 const heavyCdEl=document.querySelector('#heavy .cdwrap>i');
+const heavyBtnEl=document.getElementById('heavy');
+const heavyChgEl=document.querySelector('#heavy .chg>i');
+const heavyTxtEl=document.querySelector('#heavy .chgtxt');
 let vibOn=true;
 const dirArrowEl=document.getElementById('dirArrow');
 const dirTxtEl=document.getElementById('dirTxt');
@@ -7717,6 +7826,10 @@ function tick(){
   G.skills=()=>({pierce:pierceN(), rate:+atkRateMul().toFixed(2), range:+rangeMul().toFixed(2), chain:chainN()});
   G.setSkill=(k,n)=>{ P[k]=n; return G.skills(); };
   G.bolts=()=>bolts.length;
+  G.setAutoCam=(v)=>{ setAutoCam(v); return autoCam; };
+  G.killPlayer=()=>{ playerHp=1; damagePlayer(999,{x:0,z:0}); return 1; };
+  G.charge=()=>({on:!!heavyOn, t:+(chargeT||0).toFixed(3), pct:+(Math.min(1,(chargeT||0)/0.35)*100).toFixed(0)});
+  G.camState=()=>({yaw:+CAM.yaw.toFixed(2), auto:autoCam, facing:+player.rotation.y.toFixed(2)});
   G.bottles=()=>bottles.length;
   G.waveState=()=>({n:WAVE.n, alive:WAVE.alive, t:+WAVE.t.toFixed(2),
     mons:monsters.length, chase:monsters.filter(m=>m.state==='chase').length,
@@ -7951,7 +8064,9 @@ function tick(){
     if(WAVE.grace>0) WAVE.grace-=dt;                    // 開波緩衝，避免生成空窗誤判
     if(living===0 && WAVE.grace<=0 && !WAVE.clearing){
       WAVE.clearing=true; WAVE.t=2.0;
-      toast('第 '+WAVE.n+' 波 清除！');
+      const bonus=Math.round((10+WAVE.n*4)*diff().coin);
+      P.coins+=bonus; updateHud(); saveGame();
+      toast('第 '+WAVE.n+' 波 清除！　🪙 +'+bonus);
     }
     if(WAVE.clearing && WAVE.t>0){
       WAVE.t-=dt;
@@ -8007,9 +8122,24 @@ function tick(){
         +(boss.phase2?'　【狂暴】':'');
     }else bossBarEl.classList.remove('on');
   }
+  // 自動視角：把相機 yaw 平滑拉向角色面向（相機站在角色背後）
+  if(autoCam){
+    let dyaw=player.rotation.y-CAM.yaw;
+    while(dyaw>Math.PI) dyaw-=Math.PI*2;
+    while(dyaw<-Math.PI) dyaw+=Math.PI*2;
+    CAM.yaw += dyaw*Math.min(1, dt*3.0);
+  }
   // 冷卻遮罩
   if(rollCdEl) rollCdEl.style.height=(Math.max(0,rollCd)/0.42*100).toFixed(0)+'%';
   if(heavyCdEl) heavyCdEl.style.height=(Math.max(0,heavyLock)/1.15*100).toFixed(0)+'%';
+  // 蓄力提示：按住 ⚡ 時按鈕內由下往上填滿（0.35 秒滿，滿了發綠光）
+  if(heavyBtnEl){
+    const pct = heavyOn ? Math.min(1, chargeT/0.35) : 0;
+    heavyBtnEl.classList.toggle('charging', heavyOn);
+    heavyBtnEl.classList.toggle('rdy', pct>=1);
+    if(heavyChgEl) heavyChgEl.style.height=(pct*100).toFixed(0)+'%';
+    if(heavyTxtEl) heavyTxtEl.textContent = heavyOn ? (pct>=1?'放開！':Math.round(pct*100)+'%') : '0.35s';
+  }
   // 沒打怪一段時間 → 提示最近怪物方向
   if(dirHintEl){
     const nowS=performance.now()*0.001;
