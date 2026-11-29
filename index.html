@@ -7310,7 +7310,7 @@ function onKill(m){
   if(P.passCoin) coin=Math.round(coin*(1+0.07*P.passCoin));
   P.exp += exp; P.coins += coin;
   maybeDrop(m);
-  if(m.boss && (P.weapon||0)<5){
+  if(m.boss){                       // 武器：只加攻擊、無上限
     P.weapon=(P.weapon||0)+1;
     toast('獲得武器！攻擊 +0.4　⚔️'+P.weapon);
     sfx('level');
@@ -7863,7 +7863,7 @@ function playAtk(ts){
 }
 function startHit(step, mul, rng, kb, dur, hitT, ts){
   attacking=true; attackT=0; didHit=false; queued=false;
-  curAtkMul=mul; curRange=rng+(P.weapon||0)*0.12; curKb=kb;
+  curAtkMul=mul; curRange=rng; curKb=kb;
   atkDur=dur/atkRateMul(); atkHitT=hitT/atkRateMul();
   G.atkCount=(G.atkCount||0)+1; G.combo=step;
   playAtk(ts); sfx('swing');
