@@ -5913,6 +5913,7 @@ G.hidden=false;
 function appHide(){
   if(G.hidden) return;
   G.hidden=true; G.musicWasOn=MUS.on;
+  if(bgmEl && !bgmEl.paused){ try{ bgmEl.pause(); }catch(e){} }   // 內嵌音樂檔：切背景立刻停
   if(MUS.timer){ clearInterval(MUS.timer); MUS.timer=null; }
   try{ if(actx && actx.state==='running') actx.suspend(); }catch(e){}
 }
@@ -5921,6 +5922,11 @@ function appShow(){
   G.hidden=false;
   try{ if(actx && actx.state==='suspended') actx.resume(); }catch(e){}
   if(G.musicWasOn && !musicMuted && !paused){
+    if(BGM_SRC){                                 // 內嵌音樂檔：回到前景續播
+      bgmEl.volume=volM;
+      const pr=bgmEl.play(); if(pr&&pr.catch) pr.catch(()=>{});
+      MUS.on=true; G.music=true; return;
+    }
     MUS.nextT=(actx?actx.currentTime:0)+0.12;
     if(MUS.on && !MUS.timer) MUS.timer=setInterval(musicTick,25);
     else if(!MUS.on) startMusic();
@@ -7917,12 +7923,12 @@ function tick(){
   const fwd=new THREE.Vector3(-Math.sin(CAM.yaw),0,Math.cos(CAM.yaw));
   const right=new THREE.Vector3().crossVectors(fwd,new THREE.Vector3(0,1,0));
   const move=new THREE.Vector3().addScaledVector(fwd,iz).addScaledVector(right,ix);
-  const moving=move.lengthSq()>1e-4&&!attacking&&!rolling&&!heavyOn;
+  const moving=move.lengthSq()>1e-4&&!rolling&&!heavyOn;   // 攻擊中也能走（方向鍵優先）
   let speed=0;
   if(heavyOn) speed=0;
   if(moving){
     move.normalize();
-    speed=(running?RUN:WALK)+spdBonus();
+    speed=((running?RUN:WALK)+spdBonus())*(attacking?0.7:1);   // 攻擊中移動 70% 速度
     const step=speed*dt;
     const np={x:player.position.x+move.x*step, z:player.position.z+move.z*step};
     const bumped=resolveObstacles(np, 0.42);   // 樹／石頭擋住，會沿著滑開
