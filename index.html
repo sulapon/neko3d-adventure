@@ -299,7 +299,7 @@
   <div id="bgmName"></div>
   <div id="volClose">關閉</div>
 </div>
-<div id="zoombar">鏡頭 <input id="zoom" type="range" min="22" max="120" step="1" value="60"><span id="zoomv">6.0</span></div>
+<div id="zoombar">鏡頭 <input id="zoom" type="range" min="22" max="120" step="1" value="100"><span id="zoomv">10.0</span></div>
 <div id="hurt"></div>
 <div id="pauseOv">已暫停<small>按下方按鈕繼續</small><div id="resume">▶ 繼續</div></div><div id="toast"></div>
 <div id="gate">
@@ -5061,7 +5061,7 @@ document.body.appendChild(renderer.domElement);
 
 const camera=new THREE.PerspectiveCamera(52,innerWidth/innerHeight,0.1,300);
 // 環繞相機：yaw 繞角色轉、pitch 上下、dist 遠近；預設在角色背後
-const CAM={yaw:0, pitch:0.34, dist:6.0, minDist:2.2, maxDist:12, minPitch:-0.15, maxPitch:1.25};
+const CAM={yaw:0, pitch:0.34, dist:10.0, minDist:2.2, maxDist:12, minPitch:-0.15, maxPitch:1.25};
 camera.position.set(0,3.2,-5.5);
 G.camera=camera;
 // 螢幕座標驗證用：把角色投影到 NDC，x 變大＝往畫面右邊走
@@ -7162,7 +7162,9 @@ function moveJoyTo(cx,cy){
   stick.style.transform='translate('+dx+'px,'+dy+'px)';
   joy.x=dx/max; joy.y=dy/max;
 }
+let mobileRun=true;   // 預設跑步開啟
 const runBtn=document.getElementById('run');
+runBtn.classList.toggle('on',mobileRun); runBtn.textContent=mobileRun?'跑 ON':'跑';
 runBtn.addEventListener('pointerdown',e=>{                      // 開關模式：按一下切換
   e.preventDefault();
   mobileRun=!mobileRun;
@@ -7175,7 +7177,7 @@ let atkHeld=false;
 function atkDown(e){ if(e&&e.preventDefault)e.preventDefault(); atkHeld=true; attack(); }
 function atkUp(){ atkHeld=false; }
 // ---- 自動攻擊 + 速度（×1／×2／×3／×5）----
-let autoAtk=false, autoSpd=1;   // autoSpd 現為「遊戲整體速度」
+let autoAtk=true, autoSpd=1;   // autoSpd 現為「遊戲整體速度」；autoAtk 預設開啟
 const autoBtnEl=document.getElementById('autoBtn'), autoSpdEl=document.getElementById('autoSpd');
 function setAutoAtk(on){
   autoAtk=!!on;
@@ -7189,6 +7191,7 @@ function cycleAutoSpd(){
   autoSpdEl.textContent='×'+autoSpd;
   toast('遊戲速度 ×'+autoSpd);
 }
+autoBtnEl.classList.toggle('on',autoAtk);   // 預設就開著自動攻擊
 autoBtnEl.addEventListener('pointerdown',e=>{ e.preventDefault(); setAutoAtk(!autoAtk); });
 autoSpdEl.addEventListener('pointerdown',e=>{ e.preventDefault(); cycleAutoSpd(); });
 atkBtn.addEventListener('pointerdown',atkDown);
@@ -7214,7 +7217,6 @@ heavyBtn.addEventListener('pointerup',heavyEnd);
 heavyBtn.addEventListener('pointercancel',heavyEnd);
 heavyBtn.addEventListener('pointerleave',heavyEnd);
 heavyBtn.addEventListener('contextmenu',e=>e.preventDefault());
-let mobileRun=false;
 
 // ---------- 視角：拖曳旋轉、滾輪縮放（雙指縮放已移除）----------
 const cvs=renderer.domElement;
