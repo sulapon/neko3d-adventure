@@ -7925,20 +7925,23 @@ function tick(){
     m.bar.visible = m.state!=='dead';
     drawBar(m.bar, m.hp/(m.maxHp||3));
   });
-  // 防卡死：怪物 5 秒內沒有更接近玩家（卡在池塘邊／地形）就拉近
+  // 防卡死：只有「真的完全沒位移」且離玩家很遠的怪才拉近（不會因玩家跑遠而瞬移）
   monsters.forEach(m=>{
-    if(m.state!=='chase') return;
-    const d=Math.hypot(m.root.position.x-player.position.x, m.root.position.z-player.position.z);
-    if(m._d0===undefined){ m._d0=d; m._st=0; }
-    if(d < m._d0-0.4){ m._d0=d; m._st=0; }
+    if(m.state!=='chase'){ m._st=0; m._lx=undefined; return; }
+    const x=m.root.position.x, z=m.root.position.z;
+    if(m._lx===undefined){ m._lx=x; m._lz=z; m._st=0; return; }
+    const moved=Math.hypot(x-m._lx, z-m._lz);
+    if(moved>0.02){ m._st=0; }               // 這一幀有在移動 → 重置
     else { m._st=(m._st||0)+dt; }
-    if(m._st>5 && d>5){
-      const a=Math.atan2(player.position.x-m.root.position.x, player.position.z-m.root.position.z);
-      const nd=Math.max(3.2, d-4.0);
+    m._lx=x; m._lz=z;
+    const d=Math.hypot(x-player.position.x, z-player.position.z);
+    if(m._st>7 && d>12){                      // 7 秒完全不動又超過 12 單位 → 判定卡死
+      const a=Math.atan2(player.position.x-x, player.position.z-z);
+      const nd=6.0;
       m.root.position.x=player.position.x+Math.sin(a)*nd;
       m.root.position.z=player.position.z+Math.cos(a)*nd;
       m.root.position.y=groundY(m.root.position.x, m.root.position.z);
-      m._st=0; m._d0=nd;
+      m._st=0; m._lx=m.root.position.x; m._lz=m.root.position.z;
     }
   });
   // 波次推進：以「實際存活怪物數」判定，避免計數漂移卡波
