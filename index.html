@@ -29,7 +29,7 @@
   #deadOv .drow{font-size:15px;color:#f0d8d8;margin:5px 0}
   #deadOv .drow b{color:#ffd76a}
   #deadOv .dsub{margin-top:12px;font-size:13px;color:#ffb4a0}
-  #bossBar{position:fixed;left:50%;top:56px;transform:translateX(-50%);width:min(62vw,420px);
+  #bossBar{position:fixed;left:50%;top:86px;transform:translateX(-50%);width:min(62vw,420px);
     z-index:46;display:none;flex-direction:column;align-items:center;gap:3px;pointer-events:none}
   #bossBar.on{display:flex}
   #bossName{font-size:12px;letter-spacing:2px;color:#ffb4a0;text-shadow:0 1px 4px #000}
@@ -94,7 +94,11 @@
   #topbar{z-index:60}
   #camBtn.auto{background:linear-gradient(180deg,#3ddc84,#1fa35f);color:#04220f;
     box-shadow:0 0 0 2px #7dffb0,0 0 14px #3ddc84}
-  #stat2{font-size:13px;color:#eaf6ff;margin-top:3px;letter-spacing:.4px}
+  #hudTop{display:flex;align-items:flex-start;gap:12px}
+  #hudHp{flex:0 0 auto}
+  #hudSide{display:flex;flex-direction:column;justify-content:center;gap:1px;min-height:34px}
+  #stat2{font-size:13px;color:#eaf6ff;letter-spacing:.4px;white-space:pre-line;line-height:1.32}
+  #stat3{font-size:11px;color:#9fc4e0;letter-spacing:.3px;white-space:nowrap}
   #expwrap{width:152px;height:5px;border-radius:3px;background:#0b1a2a99;margin-top:4px;overflow:hidden}
   #expbar{display:block;height:100%;width:0%;background:linear-gradient(90deg,#ffd76a,#ff9f2e);transition:width .2s}
   #dmgLayer{position:fixed;inset:0;pointer-events:none;z-index:30;overflow:hidden}
@@ -104,7 +108,7 @@
     white-space:nowrap;text-shadow:0 2px 6px #000a;box-shadow:0 4px 14px #0006}
   .say:after{content:'';position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);
     border:9px solid transparent;border-top-color:rgba(8,18,28,.86)}
-  #combo{position:fixed;left:56%;top:112px;transform:translateX(-50%) scale(1);z-index:25;
+  #combo{position:fixed;left:56%;top:126px;transform:translateX(-50%) scale(1);z-index:25;
     pointer-events:none;color:#ffd76a;font-weight:900;font-size:17px;letter-spacing:2px;
     padding:0;border-radius:0;background:none;
     text-shadow:0 2px 8px #000c,0 0 14px #ff9f2e88;opacity:0;transition:opacity .18s,transform .12s}
@@ -307,7 +311,7 @@
     .tbtn{padding:6px 10px;font-size:12px}
     #zoombar{top:44px;padding:6px 10px}
     #zoom{width:86px}
-    #combo{top:96px;font-size:15px}
+    #combo{top:126px;font-size:15px}
     #stat{font-size:11px}
   }
 </style>
@@ -319,9 +323,17 @@
 <div id="hud">
   <div class="kb"><b>WASD</b> 移動　<b>Shift</b> 跑　<b>空白</b> 丟可樂</div>
   <div class="kb"><b>拖曳畫面</b> 轉視角　<b>滾輪／雙指／鏡頭條</b> 縮放　<b>雙擊</b> 還原</div>
-  <div id="hpwrap"><i id="hpbar"></i></div><div id="hptext">HP 100</div>
-  <div id="stat2">第 1 波 · Lv.1 · 🪙 0</div>
-  <div id="expwrap"><i id="expbar"></i></div>
+  <div id="hudTop">
+    <div id="hudHp">
+      <div id="hptext">HP 100</div>
+      <div id="hpwrap"><i id="hpbar"></i></div>
+      <div id="expwrap"><i id="expbar"></i></div>
+    </div>
+    <div id="hudSide">
+      <div id="stat2">第 1 波 · Lv.1 · 🪙 0</div>
+      <div id="stat3">難度 普通 · 最高 1 波</div>
+    </div>
+  </div>
 </div>
 <canvas id="mm" width="240" height="240"></canvas>
 <div id="mmMin" title="縮小/展開地圖">▾</div>
@@ -6350,8 +6362,9 @@ function updateDmg(dt){
 }
 function updateHud(){
   const el=document.getElementById('stat2');
-  if(el) el.textContent='第 '+WAVE.n+' 波 · Lv.'+P.level+' · 🪙 '+P.coins+
-    ((P.weapon||0)>0?' · ⚔️'+P.weapon:'')+' · 難度 '+diff().name+' · 最高 '+P.best+' 波'
+  if(el) el.textContent='第 '+WAVE.n+' 波\nLv.'+P.level+'\n🪙 '+P.coins+((P.weapon||0)>0?'　⚔️'+P.weapon:'');
+  const el3=document.getElementById('stat3');
+  if(el3) el3.textContent='難度 '+diff().name+' · 最高 '+P.best+' 波'
     + (FARM.on?(' · 掛機'+(FARM.mode==='repeat'?'重複':'接續')+' '+FARM.wave+' 波'):'');
   const eb=document.getElementById('expbar');
   if(eb) eb.style.width=Math.min(100,(P.exp/expNeed())*100)+'%';
