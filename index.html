@@ -162,7 +162,8 @@
   #farmToggle{padding:11px 16px;border-radius:12px;font-size:17px;font-weight:900;
     background:#1d5a3a;color:#c8ffdd;border:1px solid #3d9a68}
   #farmToggle.on{background:#5a1d1d;color:#ffd0d0;border-color:#9a3d3d}
-  #farmHint{font-size:13px;color:#8fb4cc;margin-bottom:6px}
+  #farmHint{font-size:13px;color:#8fb4cc;margin-bottom:4px}
+  #farmBest{font-size:14px;font-weight:800;color:#ffd76a;margin-bottom:6px}
   #farmModes{display:flex;gap:8px;margin:2px 0 6px}
   .farmMode{flex:1;padding:9px 6px;border-radius:11px;font-size:15px;font-weight:800;
     background:#0d2030;color:#9dc2da;border:1px solid #2a4a63}
@@ -378,6 +379,7 @@
     <button class="farmMode" data-m="next">打完接下一波</button>
   </div>
   <div id="farmHint">只能選已通過的波次（上限＝最高波）</div>
+  <div id="farmBest">歷史最高：第 1 波</div>
   <div class="slotHead">新遊戲（會清空目前進度）</div>
   <div id="diffs"></div>
   <button id="sysClose">關閉</button>
@@ -6509,6 +6511,10 @@ const farmWaveEl=document.getElementById('farmWave');
 function farmClamp(){ FARM.wave=Math.max(1,Math.min(Math.max(1,P.best||1), FARM.wave|0)); }
 function renderFarm(){
   if(farmWaveEl) farmWaveEl.textContent='第 '+FARM.wave+' 波';
+  const fb=document.getElementById('farmBest');
+  if(fb) fb.textContent='歷史最高：第 '+(P.best||1)+' 波　（可選 1 ~ '+(P.best||1)+'）';
+  const fh=document.getElementById('farmHint');
+  if(fh) fh.textContent='只能選已通過的波次（上限＝歷史最高 '+(P.best||1)+' 波）';
   const tb=document.getElementById('farmToggle');
   if(tb){ tb.textContent=FARM.on?'停止掛機':'開始掛機'; tb.classList.toggle('on',FARM.on); }
   document.querySelectorAll('.farmMode').forEach(b=>b.classList.toggle('sel', b.dataset.m===FARM.mode));
