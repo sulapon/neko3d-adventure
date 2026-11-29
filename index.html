@@ -6009,7 +6009,7 @@ const SHOP_ITEMS=[
   {k:'pierce', name:'可樂穿透 +1 隻', base:170, max:3, lvl:()=>P.upPierce, buy:()=>{ P.upPierce++; }},
   {k:'rate',   name:'攻速 +12%', base:130, max:5, lvl:()=>P.upRate, buy:()=>{ P.upRate++; }},
   {k:'range',  name:'射程 +18%', base:110, max:4, lvl:()=>P.upRange, buy:()=>{ P.upRange++; }},
-  {k:'chain',  name:'連鎖閃電 +1 跳', base:200, max:3, lvl:()=>P.upChain, buy:()=>{ P.upChain++; }},
+  {k:'chain',  name:'瓶裝可樂連鎖 +1 跳', base:200, max:3, lvl:()=>P.upChain, buy:()=>{ P.upChain++; }},
 ];
 function costOf(it){ return Math.round(it.base*Math.pow(1.55,it.lvl())); }
 const shopEl=document.getElementById('shop');
@@ -7121,7 +7121,97 @@ function throwCola(mul, heavy){
               pierce:heavy?0:pierceN(), hitSet:[]});
   sfx('swing');
 }
-// ---------- 連鎖閃電視覺 ----------
+// ---------- 瓶裝 ZERO 可樂（連鎖投擲）----------
+const bottles=[];
+let _botGeo=null, _botMat=null, _capGeo=null, _capMat=null, _labGeo=null, _labMat=null;
+function bottleAssets(){
+  if(_botGeo) return;
+  _botGeo=new THREE.CylinderGeometry(0.115,0.115,0.42,14,1,false);
+  _botMat=new THREE.MeshPhongMaterial({color:0x2b1410,shininess:70,specular:0x996655,
+                                        transparent:true,opacity:0.92});
+  _capGeo=new THREE.CylinderGeometry(0.075,0.075,0.09,12);
+  _capMat=new THREE.MeshPhongMaterial({color:0x111114,shininess:40});
+  _labGeo=new THREE.CylinderGeometry(0.118,0.118,0.22,14,1,true);
+  _labMat=new THREE.MeshPhongMaterial({color:0xd42a2a,shininess:70});
+}
+function makeBottleMesh(){
+  bottleAssets();
+  const g=new THREE.Group();
+  g.add(new THREE.Mesh(_botGeo,_botMat));
+  const neck=new THREE.Mesh(new THREE.CylinderGeometry(0.062,0.10,0.11,12),
+    new THREE.MeshPhongMaterial({color:0x2b1410,shininess:90,transparent:true,opacity:0.92}));
+  neck.position.y=0.255; g.add(neck);
+  const cap=new THREE.Mesh(_capGeo,_capMat); cap.position.y=0.325; g.add(cap);
+  const lab=new THREE.Mesh(_labGeo,_labMat); lab.position.y=-0.01; g.add(lab);
+  const band=new THREE.Mesh(new THREE.CylinderGeometry(0.119,0.119,0.035,14,1,true),
+    new THREE.MeshPhongMaterial({color:0xf2f2f2}));
+  band.position.y=-0.145; g.add(band);
+  const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex(),color:0xff8a8a,
+    transparent:true,opacity:0.5,depthWrite:false,blending:THREE.AdditiveBlending}));
+  glow.scale.setScalar(1.25); g.add(glow);
+  return g;
+}
+function throwBottle(fromPos, target, mul, hops, used){
+  const mesh=makeBottleMesh();
+  mesh.position.copy(fromPos);
+  mesh.scale.setScalar(1.25);
+  scene.add(mesh);
+  const tx=target.root.position.x, tz=target.root.position.z;
+  const ty=target.root.position.y+1.0;
+  const dx=tx-fromPos.x, dz=tz-fromPos.z;
+  const d=Math.hypot(dx,dz)||0.01;
+  const speed=13.5;
+  bottles.push({mesh, target, mul, hops, used,
+    vx:dx/d*speed, vz:dz/d*speed, vy:2.4+Math.min(3.2, d*0.22),
+    ty, spin:9, t:0, life:2.2});
+  sfx('swing');
+}
+function updateBottles(dt){
+  for(let i=bottles.length-1;i>=0;i--){
+    const b=bottles[i]; b.t+=dt;
+    b.vy-=9.2*dt;
+    b.mesh.position.x+=b.vx*dt;
+    b.mesh.position.z+=b.vz*dt;
+    b.mesh.position.y+=b.vy*dt;
+    b.mesh.rotation.x+=b.spin*dt;
+    b.mesh.rotation.y+=b.spin*0.5*dt;
+    let done=false;
+    const tg=b.target;
+    if(tg && tg.state==='chase'){
+      const dx=tg.root.position.x-b.mesh.position.x;
+      const dz=tg.root.position.z-b.mesh.position.z;
+      const dy=(tg.root.position.y+1.0)-b.mesh.position.y;
+      if(dx*dx+dz*dz<1.1 && Math.abs(dy)<1.6){
+        const px=tg.root.position.x, pz=tg.root.position.z;
+        dealDamage(tg, b.mul, 0.3, b.mesh.position.x, b.mesh.position.z);
+        sfx('boom'); addShake(0.10);
+        for(let k=0;k<5;k++) dmgAt(new THREE.Vector3(px+rnd(-0.4,0.4),
+          tg.root.position.y+1.0+rnd(-0.3,0.4), pz+rnd(-0.4,0.4)),'💥','#ff8a3c',18);
+        // 繼續跳下一隻
+        if(b.hops>0){
+          let nxt=null, nd=6.5;
+          monsters.forEach(o=>{
+            if(o.state!=='chase'||b.used.indexOf(o)>=0) return;
+            const d2=Math.hypot(o.root.position.x-px, o.root.position.z-pz);
+            if(d2<nd){ nd=d2; nxt=o; }
+          });
+          if(nxt){
+            const np=new THREE.Vector3(px, tg.root.position.y+1.0, pz);
+            b.used.push(nxt);
+            throwBottle(np, nxt, b.mul, b.hops-1, b.used);
+          }
+        }
+        done=true;
+      }
+    } else done=true;
+    if(!done && (b.t>b.life || b.mesh.position.y<groundY(b.mesh.position.x,b.mesh.position.z)+0.05)){
+      done=true;
+    }
+    if(done){ scene.remove(b.mesh); bottles.splice(i,1); }
+  }
+}
+
+// ---------- 連鎖閃電視覺（保留未用） ----------
 const bolts=[];
 function spawnBolt(from, to){
   const a=from.clone().setY(from.y+1.15), b=to.clone().setY(to.y+1.15);
@@ -7180,21 +7270,20 @@ function updateColas(dt){
         }else{
           dealDamage(m, c.mul, curKb, cx, cz);
           c.hitSet.push(m);
-          // 連鎖閃電：往最近的下一隻跳
+          // 連鎖：從命中點再丟出一瓶 ZERO 可樂砸下一隻
           if(chainN()>0 && m.state==='chase'){
-            const used=[m]; let src=m;
-            for(let k=0;k<chainN();k++){
-              let nxt=null, nd=6.5;
-              monsters.forEach(o=>{
-                if(o.state!=='chase'||used.indexOf(o)>=0) return;
-                const d=Math.hypot(o.root.position.x-src.root.position.x,
-                                   o.root.position.z-src.root.position.z);
-                if(d<nd){ nd=d; nxt=o; }
-              });
-              if(!nxt) break;
-              spawnBolt(src.root.position, nxt.root.position);
-              dealDamage(nxt, c.mul*0.45, 0.25, src.root.position.x, src.root.position.z);
-              used.push(nxt); src=nxt;
+            const used=[m];
+            let nxt=null, nd=6.5;
+            monsters.forEach(o=>{
+              if(o.state!=='chase'||used.indexOf(o)>=0) return;
+              const d2=Math.hypot(o.root.position.x-m.root.position.x,
+                                  o.root.position.z-m.root.position.z);
+              if(d2<nd){ nd=d2; nxt=o; }
+            });
+            if(nxt){
+              used.push(nxt);
+              const from=new THREE.Vector3(m.root.position.x, m.root.position.y+1.0, m.root.position.z);
+              throwBottle(from, nxt, c.mul*0.45, chainN()-1, used);
             }
           }
           // 穿透：還有次數就繼續飛
@@ -7390,6 +7479,7 @@ function tick(){
   G.skills=()=>({pierce:pierceN(), rate:+atkRateMul().toFixed(2), range:+rangeMul().toFixed(2), chain:chainN()});
   G.setSkill=(k,n)=>{ P[k]=n; return G.skills(); };
   G.bolts=()=>bolts.length;
+  G.bottles=()=>bottles.length;
   G.atkDur=()=>+atkDur.toFixed(3);
   G.doAttack=()=>{ attack(); return +atkDur.toFixed(3); };
   G.state=()=>({attacking:+attacking, atkDur:+atkDur.toFixed(3), atkHitT:+atkHitT.toFixed(3),
@@ -7617,6 +7707,7 @@ function tick(){
     s.material.opacity=0.30+0.55*(0.5+0.5*Math.sin(u.ph*2.2));
   });
   updateColas(dt);
+  updateBottles(dt);
   updateBolts(dt);
   updateShots(dt);
   updateDrops(dt);
