@@ -306,7 +306,8 @@
 <div id="autoWrap"><div id="autoBtn" class="mini" title="自動攻擊">🤖</div><div id="autoSpd" class="mini" title="自動攻擊速度">×1</div></div>
 <div id="extra">
   <div class="btn" id="roll">🌀<div class="cdwrap"><i></i></div></div>
-  <div class="btn" id="heavy">⚡<div class="chg"><i></i></div><span class="chgtxt">0.35s</span><div class="cdwrap"><i></i></div></div>
+  <div class="btn" id="heavy">🥤<div class="cdwrap"><i></i></div></div>
+  <div class="btn" id="heal">💚<div class="cdwrap"><i></i></div></div>
 </div>
 <div id="btns">
   <div class="btn" id="run">跑</div>
@@ -5777,6 +5778,9 @@ function sfx(name){
   }else if(name==='wave'){
     tone('triangle',330,660,0.35,0.14);
     setTimeout(()=>{ if(actx&&!muted) tone('triangle',495,880,0.35,0.12); },160);
+  }else if(name==='heal'){
+    tone('sine',520,880,0.30,0.16);
+    setTimeout(()=>{ if(actx&&!muted) tone('sine',780,1170,0.28,0.12); },110);
   }else if(name==='level'){
     [0,120,240].forEach((ms,i)=>{
       setTimeout(()=>{ if(actx&&!muted) tone('square',[523,659,880][i],[523,659,880][i]*1.5,0.22,0.10); },ms);
@@ -6196,6 +6200,7 @@ const SHOP_ITEMS=[
   {k:'rate',   name:'攻速 +1.4%',    base:185, max:MAX_LV, lvl:()=>P.upRate, buy:()=>{ P.upRate++; }},
   {k:'range',  name:'射程 +1.8%',    base:155, max:MAX_LV, lvl:()=>P.upRange, buy:()=>{ P.upRange++; }},
   {k:'chain',  name:'可樂連鎖 +1 跳', base:280, max:MAX_LV, lvl:()=>P.upChain, buy:()=>{ P.upChain++; }},
+  {k:'heal',   name:'補血技能 +6 血', base:200, max:MAX_LV, lvl:()=>P.upHeal, buy:()=>{ P.upHeal++; }},
 ];
 // 價格曲線：base × 1.10^等級（比原本 1.085 陡，滿級約 base×13780）
 function costOf(it){ return Math.round(it.base*Math.pow(1.10, it.lvl())); }
@@ -6306,7 +6311,7 @@ function renderDiffs(){
 }
 function startNewGame(k){
   Object.assign(P,{level:1,exp:0,coins:0,best:1,upAtk:0,upHp:0,upSpd:0,upPierce:0,upRate:0,upRange:0,upChain:0,
-    passCrit:0,passVamp:0,passRoll:0,passCoin:0,weapon:0,diff:k});
+    passCrit:0,passVamp:0,passRoll:0,passCoin:0,upHeal:0,weapon:0,diff:k});
   playerHp=maxHp(); comboCount=0; comboTimer=0;
   WAVE.n=1; themeIdx=-1;
   closeShop();
@@ -6421,7 +6426,7 @@ const DIFFS=[
 function diff(){ return DIFFS.find(d=>d.k===P.diff) || DIFFS[0]; }
 const P={level:1, exp:0, coins:0, best:1, upAtk:0, upHp:0, upSpd:0,
          passCrit:0, passVamp:0, passRoll:0, passCoin:0, weapon:0, diff:'normal',
-         upPierce:0, upRate:0, upRange:0, upChain:0};
+         upPierce:0, upRate:0, upRange:0, upChain:0, upHeal:0};
 // ---- 100 級養成：每級數值（滿級效果）----
 function pierceN(){ return P.upPierce||0; }                              // 滿級 100 穿透
 function atkRateMul(){ return 1 + (P.upRate||0)*0.014; }                 // 滿級 +140%
@@ -6430,6 +6435,23 @@ function chainN(){ return P.upChain||0; }                                // 滿�
 function maxHp(){ return Math.round(100 + P.upHp*12 + (P.level-1)*9); }  // 滿級 +1200
 function atkDmg(){ return +(1 + P.upAtk*0.25 + (P.level-1)*0.20 + (P.weapon||0)*0.4).toFixed(2); } // 滿級 +25
 function spdBonus(){ return P.upSpd*0.035; }                             // 滿級 +3.5
+let healCd=0;
+const HEAL_CD=10, HEAL_BASE=30, HEAL_PER_LV=6;
+function healAmount(){ return Math.round(HEAL_BASE + (P.upHeal||0)*HEAL_PER_LV); }
+function healSkill(){
+  if(!G.ready||playerHp<=0||paused||healCd>0) return;
+  if(playerHp>=maxHp()-0.05){ toast('血量已滿'); return; }
+  const before=playerHp;
+  playerHp=Math.min(maxHp(), playerHp+healAmount());
+  healCd=HEAL_CD; G.heals=(G.heals||0)+1;
+  showHeal(playerHp-before, 30);
+  sfx('heal');
+  toast('補血 +'+(playerHp-before).toFixed(0));
+}
+function showHeal(v,size){                      // 主角頭上綠色回血數字
+  if(!(v>0.05)) return;
+  dmgAt(player.position.clone().setY(2.45), '+'+Math.round(v), '#4dff88', size||22);
+}
 function vampHeal(){ return +(1 + (P.passVamp||0)*0.22).toFixed(1); }    // 滿級 ~23
 function rollHeal(){ return Math.round(3 + (P.passRoll||0)*1.2); }       // 滿級 123
 function expNeed(){ return 55 + (P.level-1)*48; }   // 升級需求提高（原本 40+30）
@@ -6779,7 +6801,7 @@ let hurtT=0, toastT=0;
 let lastHurt=-99;
 // ---- 死亡懲罰：金幣歸零、等級 -1、所有技能 -1 級、回到本關第一波 ----
 const DEATH_SKILLS=['upAtk','upHp','upSpd','passCrit','passVamp','passRoll','passCoin',
-                    'upPierce','upRate','upRange','upChain'];
+                    'upPierce','upRate','upRange','upChain','upHeal'];
 function doDeath(){
   const lostCoins=P.coins;
   let dropped=0;
@@ -6974,6 +6996,7 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyP'||e.code==='Escape'){ setPause(!paused); return; }
   if(e.code==='KeyK'){ e.preventDefault(); roll(); return; }
   if(e.code==='KeyL'){ e.preventDefault(); if(!e.repeat) heavyStart(); return; }
+  if(e.code==='KeyK'){ e.preventDefault(); if(!e.repeat) healSkill(); return; }
   keys[e.code]=true;
   if(e.code==='Space'||e.code==='KeyJ'){e.preventDefault(); atkHeld=true; attack();}
 });
@@ -6995,8 +7018,12 @@ function moveJoyTo(cx,cy){
   joy.x=dx/max; joy.y=dy/max;
 }
 const runBtn=document.getElementById('run');
-runBtn.addEventListener('touchstart',e=>{runBtn.classList.add('on');mobileRun=true;e.preventDefault();},{passive:false});
-runBtn.addEventListener('touchend',e=>{runBtn.classList.remove('on');mobileRun=false;});
+runBtn.addEventListener('pointerdown',e=>{                      // 開關模式：按一下切換
+  e.preventDefault();
+  mobileRun=!mobileRun;
+  runBtn.classList.toggle('on',mobileRun);
+  runBtn.textContent=mobileRun?'跑 ON':'跑';
+});
 const atkBtn=document.getElementById('atk');
 // 按住 → 一直自動連擊（放開才停）
 let atkHeld=false;
@@ -7034,7 +7061,9 @@ rollBtn.addEventListener('pointerdown',e=>{ e.preventDefault(); roll(); });
 rollBtn.addEventListener('contextmenu',e=>e.preventDefault());
 // 蓄力重擊：按住蓄力，放開打
 const heavyBtn=document.getElementById('heavy');
-heavyBtn.addEventListener('pointerdown',e=>{ e.preventDefault(); heavyBtn.classList.add('on'); heavyStart(); });
+heavyBtn.addEventListener('pointerdown',e=>{ e.preventDefault(); heavyStart(); });
+const healBtn=document.getElementById('heal');
+if(healBtn) healBtn.addEventListener('pointerdown',e=>{ e.preventDefault(); healSkill(); });
 function heavyEnd(e){ if(e&&e.preventDefault)e.preventDefault(); heavyBtn.classList.remove('on'); heavyRelease(); }
 heavyBtn.addEventListener('pointerup',heavyEnd);
 heavyBtn.addEventListener('pointercancel',heavyEnd);
@@ -7293,27 +7322,24 @@ function roll(){
   rollDir={x:dx,z:dz}; rolling=true; rollT=0;
   playAtk(1.9); G.rolls=(G.rolls||0)+1;
   sfx('roll');
-  if(P.passRoll) playerHp=Math.min(maxHp(), playerHp+rollHeal());
+  if(P.passRoll){ const b=playerHp; playerHp=Math.min(maxHp(), playerHp+rollHeal()); showHeal(playerHp-b,20); }
 }
-let heavyPending=false;
-// 允許在攻擊動作中就先開始蓄力（不再因 attacking 而失效）
-function heavyStart(){ if(!G.ready||rolling||heavyLock>0) return; heavyOn=true; chargeT=0; }
+let heavyPending=false, heavyCd=0;
+const HEAVY_CD=10;
+// 免蓄力：按一下直接丟大罐可樂，冷卻 10 秒
+function heavyStart(){
+  if(!G.ready||rolling||heavyCd>0||playerHp<=0) return;
+  doHeavy();
+}
 function doHeavy(){
   faceNearest(12.0);
   curAtkMul=2.4; curRange=3.4; curKb=1.30;
   startHit(3, 2.4, 3.4, 1.30, 1.15, 0.30, 0.75);
-  heavyLock=1.15; G.heavy=(G.heavy||0)+1;
+  heavyLock=1.15; heavyCd=HEAVY_CD; G.heavy=(G.heavy||0)+1;
   sfx('heavy');
   chargeT=0;
 }
-function heavyRelease(){
-  if(!heavyOn) return;
-  lastAtkAt=performance.now()*0.001;
-  heavyOn=false;
-  if(chargeT<0.35){ chargeT=0; attack(); return; }   // 點一下＝普通攻擊
-  if(attacking){ heavyPending=true; chargeT=0; return; }  // 這一擊還沒打完 → 排隊，打完立刻放重擊
-  doHeavy();
-}
+function heavyRelease(){ /* 免蓄力：不再需要放開判定 */ }
 // 對單一怪物結算傷害（可樂命中 / 爆炸共用）
 function dealDamage(m, mul, kb, fromX, fromZ){
   if(!m || m.state!=='chase') return 0;
@@ -7329,7 +7355,7 @@ function dealDamage(m, mul, kb, fromX, fromZ){
   sfx(crit?'crit':'hit');
   hitFeel(mul>=1.8?2:1);
   comboCount++; comboTimer=2.6;
-  if(P.passVamp && Math.random()<0.35){ playerHp=Math.min(maxHp(),playerHp+vampHeal()); }
+  if(P.passVamp && Math.random()<0.35){ const b=playerHp; playerHp=Math.min(maxHp(),playerHp+vampHeal()); showHeal(playerHp-b,20); }
   const kx=m.root.position.x-fromX, kz=m.root.position.z-fromZ;
   const kd=Math.hypot(kx,kz)||1;
   const kbMul=(m.kind==='giant'?0.35:(m.boss?0.55:1));
@@ -7799,7 +7825,7 @@ function hitCheck(){
       sfx(crit?'crit':'hit');
       hitFeel(curAtkMul>=1.8?2:1);
       comboCount++; comboTimer=2.6;
-      if(P.passVamp && Math.random()<0.35){ playerHp=Math.min(maxHp(),playerHp+vampHeal()); }
+      if(P.passVamp && Math.random()<0.35){ const b=playerHp; playerHp=Math.min(maxHp(),playerHp+vampHeal()); showHeal(playerHp-b,20); }
       const kx=m.root.position.x-px, kz=m.root.position.z-pz;
       const kd=Math.hypot(kx,kz)||1;
       const kbMul=(m.kind==='giant'?0.35:(m.boss?0.55:1));
@@ -7836,6 +7862,7 @@ const bossFillEl=document.getElementById('bossFill');
 const bossNameEl=document.getElementById('bossName');
 const rollCdEl=document.querySelector('#roll .cdwrap>i');
 const heavyCdEl=document.querySelector('#heavy .cdwrap>i');
+const healCdEl=document.querySelector('#heal .cdwrap>i');
 const heavyBtnEl=document.getElementById('heavy');
 const heavyChgEl=document.querySelector('#heavy .chg>i');
 const heavyTxtEl=document.querySelector('#heavy .chgtxt');
@@ -7888,8 +7915,9 @@ function tick(){
   ixLast=ix; izLast=iz;
   // 蓄力重擊
   if(heavyLock>0) heavyLock-=dt;
-  if(heavyOn){ chargeT=Math.min(1.2, chargeT+dt); G.charge=+chargeT.toFixed(2); }
-  else G.charge=0;
+  if(heavyCd>0) heavyCd-=dt;
+  if(healCd>0) healCd-=dt;
+  G.charge=0;
   if(rolling){
     rollT+=dt;
     const rs=9.0*dt;
@@ -7983,7 +8011,12 @@ function tick(){
                     if(typeof s==='number'){ volS=Math.max(0,Math.min(1,s)); volSEl.value=Math.round(volS*100); }
                     return applyVol(); };
   G.killPlayer=()=>{ playerHp=1; damagePlayer(999,{x:0,z:0}); return 1; };
-  G.charge=()=>({on:!!heavyOn, t:+(chargeT||0).toFixed(3), pct:+(Math.min(1,(chargeT||0)/0.35)*100).toFixed(0)});
+  G.charge=()=>({on:false, t:0, pct:0});
+  G.heavyCd=()=>+heavyCd.toFixed(2);
+  G.healCd=()=>+healCd.toFixed(2);
+  G.heal=()=>healSkill();
+  G.healAmt=()=>healAmount();
+  G.setHp=(v)=>{ playerHp=Math.max(1,Math.min(maxHp(),v)); G.playerHp=Math.round(playerHp); };
   G.camState=()=>({yaw:+CAM.yaw.toFixed(2), auto:autoCam, facing:+player.rotation.y.toFixed(2),
     blocked:camBlocked, dot:+Math.cos(CAM.yaw+player.rotation.y).toFixed(2),
     behind:+(((camera.position.x-player.position.x)*Math.sin(player.rotation.y)
@@ -8300,14 +8333,15 @@ function tick(){
   }
   // 冷卻遮罩
   if(rollCdEl) rollCdEl.style.height=(Math.max(0,rollCd)/0.42*100).toFixed(0)+'%';
-  if(heavyCdEl) heavyCdEl.style.height=(Math.max(0,heavyLock)/1.15*100).toFixed(0)+'%';
+  if(heavyCdEl) heavyCdEl.style.height=(Math.max(0,heavyCd)/HEAVY_CD*100).toFixed(0)+'%';
+  if(healCdEl) healCdEl.style.height=(Math.max(0,healCd)/HEAL_CD*100).toFixed(0)+'%';
   // 蓄力提示：按住 ⚡ 時按鈕內由下往上填滿（0.35 秒滿，滿了發綠光）
   if(heavyBtnEl){
-    const pct = heavyOn ? Math.min(1, chargeT/0.35) : 0;
-    heavyBtnEl.classList.toggle('charging', heavyOn);
+    const pct = 0;
+    heavyBtnEl.classList.toggle('charging', false);
     heavyBtnEl.classList.toggle('rdy', pct>=1);
     if(heavyChgEl) heavyChgEl.style.height=(pct*100).toFixed(0)+'%';
-    if(heavyTxtEl) heavyTxtEl.textContent = heavyOn ? (pct>=1?'放開！':Math.round(pct*100)+'%') : '0.35s';
+    if(heavyTxtEl) heavyTxtEl.textContent = heavyCd>0?Math.ceil(heavyCd)+'s':'大罐';
   }
   // 沒打怪一段時間 → 提示最近怪物方向
   if(dirHintEl){
