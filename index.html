@@ -6560,6 +6560,7 @@ function clearMonsters(){
 function startWave(n){
   try{ if(typeof saveProgress==='function') saveProgress(); }catch(e){}   // 每波自動存檔
   WAVE.n=n; WAVE.boss=(n%5===0); WAVE.t=0; WAVE.started=true;
+  WAVE.grace=0.9; WAVE.clearing=false;
   clearMonsters();
   const count=Math.min(7, 2+Math.floor((n-1)/2));
   for(let i=0;i<count;i++){
@@ -7717,6 +7718,9 @@ function tick(){
   G.setSkill=(k,n)=>{ P[k]=n; return G.skills(); };
   G.bolts=()=>bolts.length;
   G.bottles=()=>bottles.length;
+  G.waveState=()=>({n:WAVE.n, alive:WAVE.alive, t:+WAVE.t.toFixed(2),
+    mons:monsters.length, chase:monsters.filter(m=>m.state==='chase').length,
+    dead:monsters.filter(m=>m.state==='dead').length, gated:!!G.gated, paused:!!paused});
   G.colaInfo=()=>{ const c=colas[0]; if(!c) return null;
     const bb=new THREE.Box3().setFromObject(c.mesh); const s=bb.getSize(new THREE.Vector3());
     return {heavy:!!c.heavy, kids:c.mesh.children.length,
@@ -7921,10 +7925,35 @@ function tick(){
     m.bar.visible = m.state!=='dead';
     drawBar(m.bar, m.hp/(m.maxHp||3));
   });
-  // 波次推進：全滅 → 倒數 → 下一波
-  if(skelReady && WAVE.alive<=0 && WAVE.t>0){
-    WAVE.t-=dt;
-    if(WAVE.t<=0) startWave(WAVE.n+1);
+  // 防卡死：怪物 5 秒內沒有更接近玩家（卡在池塘邊／地形）就拉近
+  monsters.forEach(m=>{
+    if(m.state!=='chase') return;
+    const d=Math.hypot(m.root.position.x-player.position.x, m.root.position.z-player.position.z);
+    if(m._d0===undefined){ m._d0=d; m._st=0; }
+    if(d < m._d0-0.4){ m._d0=d; m._st=0; }
+    else { m._st=(m._st||0)+dt; }
+    if(m._st>5 && d>5){
+      const a=Math.atan2(player.position.x-m.root.position.x, player.position.z-m.root.position.z);
+      const nd=Math.max(3.2, d-4.0);
+      m.root.position.x=player.position.x+Math.sin(a)*nd;
+      m.root.position.z=player.position.z+Math.cos(a)*nd;
+      m.root.position.y=groundY(m.root.position.x, m.root.position.z);
+      m._st=0; m._d0=nd;
+    }
+  });
+  // 波次推進：以「實際存活怪物數」判定，避免計數漂移卡波
+  if(skelReady){
+    const living=monsters.filter(m=>m.state!=='dead').length;
+    if(WAVE.alive!==living) WAVE.alive=living;          // 每幀校正計數
+    if(WAVE.grace>0) WAVE.grace-=dt;                    // 開波緩衝，避免生成空窗誤判
+    if(living===0 && WAVE.grace<=0 && !WAVE.clearing){
+      WAVE.clearing=true; WAVE.t=2.0;
+      toast('第 '+WAVE.n+' 波 清除！');
+    }
+    if(WAVE.clearing && WAVE.t>0){
+      WAVE.t-=dt;
+      if(WAVE.t<=0){ WAVE.clearing=false; startWave(WAVE.n+1); }
+    }
   }
   if(G.water){                                  // 水面微微起伏
     const tt=performance.now()*0.001;
