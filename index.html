@@ -5860,6 +5860,19 @@ function resolveObstacles(pos, radius){
   return hitAny;
 }
 
+// 怪物用：只避開池塘（其他樹石一律穿過，避免卡死）
+function resolvePondOnly(pos, radius){
+  const dx=pos.x-POND.x, dz=pos.z-POND.z;
+  const d=Math.hypot(dx,dz);
+  const min=POND.r*0.94+radius;
+  if(d<min){
+    if(d<1e-4){ pos.x=POND.x+min; }
+    else { pos.x=POND.x+dx/d*min; pos.z=POND.z+dz/d*min; }
+    return true;
+  }
+  return false;
+}
+
 // ---------- 貼地影子 ----------
 const blobTex=(()=>{
   const c=document.createElement('canvas'); c.width=c.height=128;
@@ -5992,6 +6005,11 @@ const SHOP_ITEMS=[
   {k:'vamp', name:'吸血（命中回血）', base:150, max:3, lvl:()=>P.passVamp, buy:()=>{ P.passVamp++; }},
   {k:'roll', name:'翻滾回血 +8 HP', base:100, max:3, lvl:()=>P.passRoll, buy:()=>{ P.passRoll++; }},
   {k:'coin', name:'金幣加成 +25%', base:130, max:3, lvl:()=>P.passCoin, buy:()=>{ P.passCoin++; }},
+  // ---- 可樂專屬技能 ----
+  {k:'pierce', name:'可樂穿透 +1 隻', base:170, max:3, lvl:()=>P.upPierce, buy:()=>{ P.upPierce++; }},
+  {k:'rate',   name:'攻速 +12%', base:130, max:5, lvl:()=>P.upRate, buy:()=>{ P.upRate++; }},
+  {k:'range',  name:'射程 +18%', base:110, max:4, lvl:()=>P.upRange, buy:()=>{ P.upRange++; }},
+  {k:'chain',  name:'連鎖閃電 +1 跳', base:200, max:3, lvl:()=>P.upChain, buy:()=>{ P.upChain++; }},
 ];
 function costOf(it){ return Math.round(it.base*Math.pow(1.55,it.lvl())); }
 const shopEl=document.getElementById('shop');
@@ -6100,7 +6118,7 @@ function renderDiffs(){
   });
 }
 function startNewGame(k){
-  Object.assign(P,{level:1,exp:0,coins:0,best:1,upAtk:0,upHp:0,upSpd:0,
+  Object.assign(P,{level:1,exp:0,coins:0,best:1,upAtk:0,upHp:0,upSpd:0,upPierce:0,upRate:0,upRange:0,upChain:0,
     passCrit:0,passVamp:0,passRoll:0,passCoin:0,weapon:0,diff:k});
   playerHp=maxHp(); comboCount=0; comboTimer=0;
   WAVE.n=1; themeIdx=-1;
@@ -6209,7 +6227,12 @@ const DIFFS=[
 ];
 function diff(){ return DIFFS.find(d=>d.k===P.diff) || DIFFS[0]; }
 const P={level:1, exp:0, coins:0, best:1, upAtk:0, upHp:0, upSpd:0,
-         passCrit:0, passVamp:0, passRoll:0, passCoin:0, weapon:0, diff:'normal'};
+         passCrit:0, passVamp:0, passRoll:0, passCoin:0, weapon:0, diff:'normal',
+         upPierce:0, upRate:0, upRange:0, upChain:0};
+function pierceN(){ return P.upPierce||0; }
+function atkRateMul(){ return 1 + (P.upRate||0)*0.12; }
+function rangeMul(){ return 1 + (P.upRange||0)*0.18; }
+function chainN(){ return P.upChain||0; }
 function maxHp(){ return Math.round(100 + P.upHp*25 + (P.level-1)*12); }
 function atkDmg(){ return +(1 + P.upAtk*0.5 + (P.level-1)*0.25 + (P.weapon||0)*0.4).toFixed(2); }
 function spdBonus(){ return P.upSpd*0.35; }
@@ -6955,14 +6978,14 @@ function playAtk(ts){
 function startHit(step, mul, rng, kb, dur, hitT, ts){
   attacking=true; attackT=0; didHit=false; queued=false;
   curAtkMul=mul; curRange=rng+(P.weapon||0)*0.12; curKb=kb;
-  atkDur=dur; atkHitT=hitT;
+  atkDur=dur/atkRateMul(); atkHitT=hitT/atkRateMul();
   G.atkCount=(G.atkCount||0)+1; G.combo=step;
   playAtk(ts); sfx('swing');
 }
 function attack(){
   if(!G.ready||rolling||heavyLock>0) return;
   if(attacking){ queued=true; return; }        // 連按排隊下一段
-  faceNearest(12.0);   // 可樂是遠程，投擲前轉向 12 內最近怪
+  faceNearest(12.0*rangeMul());   // 可樂是遠程，投擲前轉向射程內最近怪
   comboStep = (comboT>0 && comboStep<3) ? comboStep+1 : 1;
   comboT=0;
   const c=COMBO[comboStep-1];
@@ -7077,7 +7100,7 @@ function makeColaMesh(){
 function throwCola(mul, heavy){
   const px=player.position.x, py=player.position.y, pz=player.position.z;
   // 自動瞄準 12 內最近怪
-  let best=null, bd=12;
+  let best=null, bd=12*rangeMul();
   monsters.forEach(m=>{
     if(m.state!=='chase') return;
     const d=Math.hypot(m.root.position.x-px, m.root.position.z-pz);
@@ -7094,8 +7117,38 @@ function throwCola(mul, heavy){
   const speed=heavy?17:16.5;
   colas.push({mesh, mul:mul||1, heavy:!!heavy, t:0,
               vx:Math.sin(ang)*speed, vz:Math.cos(ang)*speed, vy:heavy?2.0:2.6,
-              ang, spin:heavy?11:15, life:1.15});
+              ang, spin:heavy?11:15, life:1.15*rangeMul(),
+              pierce:heavy?0:pierceN(), hitSet:[]});
   sfx('swing');
+}
+// ---------- 連鎖閃電視覺 ----------
+const bolts=[];
+function spawnBolt(from, to){
+  const a=from.clone().setY(from.y+1.15), b=to.clone().setY(to.y+1.15);
+  const pts=[];
+  const seg=7;
+  for(let i=0;i<=seg;i++){
+    const u=i/seg;
+    const px=a.x+(b.x-a.x)*u, py=a.y+(b.y-a.y)*u, pz=a.z+(b.z-a.z)*u;
+    const j=i===0||i===seg?0:0.34;
+    pts.push(new THREE.Vector3(px+rnd(-j,j), py+rnd(-j,j), pz+rnd(-j,j)));
+  }
+  const geo=new THREE.BufferGeometry().setFromPoints(pts);
+  const mat=new THREE.LineBasicMaterial({color:0x9fe6ff,transparent:true,opacity:1,
+    blending:THREE.AdditiveBlending,depthWrite:false});
+  const line=new THREE.Line(geo,mat);
+  line.renderOrder=990;
+  scene.add(line);
+  bolts.push({line, t:0, life:0.26});
+  sfx('bow');
+}
+function updateBolts(dt){
+  for(let i=bolts.length-1;i>=0;i--){
+    const b=bolts[i]; b.t+=dt;
+    const u=b.t/b.life;
+    b.line.material.opacity=Math.max(0,1-u);
+    if(u>=1){ scene.remove(b.line); b.line.geometry.dispose(); b.line.material.dispose(); bolts.splice(i,1); }
+  }
 }
 function updateColas(dt){
   for(let i=colas.length-1;i>=0;i--){
@@ -7112,6 +7165,7 @@ function updateColas(dt){
     // 命中怪物
     for(const m of monsters){
       if(m.state!=='chase') continue;
+      if(c.hitSet.indexOf(m)>=0) continue;
       const dx=m.root.position.x-cx, dz=m.root.position.z-cz;
       const dy=(m.root.position.y+(m.kind==='slime'?0.5:1.0))-cy;
       if(dx*dx+dz*dz < 1.0 && Math.abs(dy)<1.5){
@@ -7125,8 +7179,28 @@ function updateColas(dt){
           for(let k=0;k<10;k++) dmgAt(new THREE.Vector3(cx+rnd(-0.6,0.6),cy+rnd(-0.4,0.6),cz+rnd(-0.6,0.6)),'💥','#ff9a3c',20);
         }else{
           dealDamage(m, c.mul, curKb, cx, cz);
+          c.hitSet.push(m);
+          // 連鎖閃電：往最近的下一隻跳
+          if(chainN()>0 && m.state==='chase'){
+            const used=[m]; let src=m;
+            for(let k=0;k<chainN();k++){
+              let nxt=null, nd=6.5;
+              monsters.forEach(o=>{
+                if(o.state!=='chase'||used.indexOf(o)>=0) return;
+                const d=Math.hypot(o.root.position.x-src.root.position.x,
+                                   o.root.position.z-src.root.position.z);
+                if(d<nd){ nd=d; nxt=o; }
+              });
+              if(!nxt) break;
+              spawnBolt(src.root.position, nxt.root.position);
+              dealDamage(nxt, c.mul*0.45, 0.25, src.root.position.x, src.root.position.z);
+              used.push(nxt); src=nxt;
+            }
+          }
+          // 穿透：還有次數就繼續飛
+          if(c.hitSet.length > c.pierce) done=true;
         }
-        done=true; break;
+        if(done) break;
       }
     }
     // 假人也吃可樂
@@ -7312,7 +7386,17 @@ function tick(){
     return [Math.round((v.x*0.5+0.5)*innerWidth), Math.round((-v.y*0.5+0.5)*innerHeight), +v.z.toFixed(2),
             c.mesh.visible, c.mesh.parent? 'in-scene':'no-parent'];});
   G.attack=()=>{ throwCola(1,false); return 1; };
-  G.heavyThrow=()=>{ faceNearest(12.0); throwCola(2.4,true); return 1; };
+  G.heavyThrow=()=>{ faceNearest(12.0*rangeMul()); throwCola(2.4,true); return 1; };
+  G.skills=()=>({pierce:pierceN(), rate:+atkRateMul().toFixed(2), range:+rangeMul().toFixed(2), chain:chainN()});
+  G.setSkill=(k,n)=>{ P[k]=n; return G.skills(); };
+  G.bolts=()=>bolts.length;
+  G.atkDur=()=>+atkDur.toFixed(3);
+  G.doAttack=()=>{ attack(); return +atkDur.toFixed(3); };
+  G.state=()=>({attacking:+attacking, atkDur:+atkDur.toFixed(3), atkHitT:+atkHitT.toFixed(3),
+                combo:comboStep, heavyLock:+heavyLock.toFixed(2), rolling:+rolling,
+                ready:!!G.ready, rate:+atkRateMul().toFixed(2), upRate:P.upRate});
+  G.aimRange=()=>+(12.0*rangeMul()).toFixed(1);
+  G.colaHits=()=>colas.map(c=>c.hitSet.length);
   G.spawn=(kind)=>spawnMonster({kind:kind});      // 驗證用：直接生一隻指定怪
   G.lidRot=()=>{ const m=monsters.find(x=>x.kind==='mimic'); return m? +m.inner.userData.parts.hinge.rotation.x.toFixed(2) : null; };
   G.monDist=()=>{ const m=monsters.find(x=>x.kind==='mimic'); return m? +Math.hypot(player.position.x-m.root.position.x, player.position.z-m.root.position.z).toFixed(2):null; };
@@ -7419,7 +7503,7 @@ function tick(){
       if(mv!==0){
         const step=m.speed*dt*mv;
         const np={x:m.root.position.x+dx/d*step, z:m.root.position.z+dz/d*step};
-        resolveObstacles(np,0.5);
+        resolvePondOnly(np,0.5);
         m.root.position.x=np.x; m.root.position.z=np.z;
         m.root.position.y=groundY(np.x,np.z);
         if(m.atkT<=0) mPlay(m,'Walk',0.2);
@@ -7440,7 +7524,7 @@ function tick(){
     if(d>MON_REACH){
       const step=(m.speed||1.35)*dt;
       const np={x:m.root.position.x+dx/d*step, z:m.root.position.z+dz/d*step};
-      resolveObstacles(np, 0.5);              // 骷髏也會被樹石擋住
+      resolvePondOnly(np, 0.5);              // 怪物不被樹石卡住，只避開池塘
       m.root.position.x=np.x; m.root.position.z=np.z;
       m.root.position.y=groundY(np.x,np.z);
       mPlay(m,'Walk',0.18);
@@ -7533,6 +7617,7 @@ function tick(){
     s.material.opacity=0.30+0.55*(0.5+0.5*Math.sin(u.ph*2.2));
   });
   updateColas(dt);
+  updateBolts(dt);
   updateShots(dt);
   updateDrops(dt);
   updateDmg(dt);
