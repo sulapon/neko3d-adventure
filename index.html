@@ -182,6 +182,19 @@
   #hint{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);color:#a9bcd8;
     font-size:12px;text-align:center;z-index:10;pointer-events:none}
   @media (pointer:coarse){#pad,#btns,#extra,#autoWrap{display:flex}#hint,.kb{display:none}}
+  #volPanel{position:fixed;top:52px;right:8px;z-index:46;display:none;flex-direction:column;gap:10px;
+    padding:12px 14px;border-radius:14px;background:#0b1220ee;border:1px solid #ffffff2e;
+    box-shadow:0 8px 26px #000a;min-width:240px}
+  #volPanel.on{display:flex}
+  #volPanel .vrow{display:flex;align-items:center;gap:10px;color:#dff1ff;font-size:14px;font-weight:700}
+  #volPanel .vrow span{width:34px;flex:none}
+  #volPanel .vrow b{width:46px;flex:none;text-align:right;color:#ffd76a;font-size:13px}
+  #volPanel input[type=range]{flex:1;accent-color:#4fd1ff;height:22px}
+  #volClose{align-self:center;padding:6px 18px;border-radius:10px;background:#ffffff1a;
+    border:1px solid #ffffff2e;color:#cfe9ff;font-size:13px;font-weight:800}
+  @media (orientation:landscape) and (pointer:coarse){
+    #volPanel{top:46px;right:6px;min-width:220px;padding:10px 12px;gap:8px}
+  }
   #gate{position:fixed;inset:0;z-index:55;display:none;flex-direction:column;
     align-items:center;justify-content:center;gap:14px;background:#04080fee;
     color:#dff1ff;text-align:center;padding:24px}
@@ -242,7 +255,12 @@
 <div id="dirHint"><div id="dirArrow"><svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true">
   <path d="M12 1.6 L20.4 12.6 H14.9 V22.4 H9.1 V12.6 H3.6 Z" fill="#ffd84a" stroke="#ff8a00" stroke-width="1.2" stroke-linejoin="round"/></svg></div><div id="dirTxt">最近怪物</div></div>
 <div id="mmBig"><canvas id="mmBigCv" width="720" height="720"></canvas><div id="mmBigTip">點畫面任何位置關閉</div></div>
-<div id="topbar"><div class="tbtn" id="camBtn">🎥</div><div class="tbtn" id="shopBtn">🛒</div><div class="tbtn" id="pause">⏸</div><div class="tbtn" id="mus">🎵</div><div class="tbtn" id="snd">🔊</div><div class="tbtn" id="fs">全屏</div></div>
+<div id="topbar"><div class="tbtn" id="camBtn">🎥</div><div class="tbtn" id="shopBtn">🛒</div><div class="tbtn" id="pause">⏸</div><div class="tbtn" id="mus">🎵</div><div class="tbtn" id="snd">🔊</div><div class="tbtn" id="volBtn">🎚</div><div class="tbtn" id="fs">全屏</div></div>
+<div id="volPanel">
+  <div class="vrow"><span>音樂</span><input id="volM" type="range" min="0" max="100" step="5" value="80"><b id="volMv">80%</b></div>
+  <div class="vrow"><span>音效</span><input id="volS" type="range" min="0" max="100" step="5" value="100"><b id="volSv">100%</b></div>
+  <div id="volClose">關閉</div>
+</div>
 <div id="zoombar">鏡頭 <input id="zoom" type="range" min="22" max="120" step="1" value="50"><span id="zoomv">5.0</span></div>
 <div id="hurt"></div>
 <div id="pauseOv">已暫停<small>按下方按鈕繼續</small><div id="resume">▶ 繼續</div></div><div id="toast"></div>
@@ -5641,13 +5659,17 @@ function makeDummy(x,z){
 [[4,3],[-5,4],[3,-5],[-4,-3],[7,-1]].forEach(p=>makeDummy(p[0],p[1]));
 
 // ---------- 音效（WebAudio 程序化，不需要音檔） ----------
-let actx=null, master=null, muted=false, musicMuted=false;
+let actx=null, master=null, musVol=null, muted=false, musicMuted=false;
+// 音量設定（音樂／音效分開，存 localStorage）
+let volM=0.80, volS=1.00;
+try{ const _v=JSON.parse(localStorage.getItem('neko3d_vol')||'null'); if(_v){ if(typeof _v.m==='number') volM=_v.m; if(typeof _v.s==='number') volS=_v.s; } }catch(e){}
 function ensureAudio(){
   if(!actx){
     const AC=window.AudioContext||window.webkitAudioContext;
     if(!AC) return null;
     try{ actx=new AC(); }catch(e){ return null; }
-    master=actx.createGain(); master.gain.value=0.5; master.connect(actx.destination);
+    master=actx.createGain(); master.gain.value=0.5*volS; master.connect(actx.destination);  // 音效總線
+    musVol=actx.createGain(); musVol.gain.value=volM; musVol.connect(actx.destination);       // 音樂總線（獨立）
   }
   if(actx.state==='suspended') actx.resume();
   return actx;
@@ -5820,7 +5842,7 @@ function musicTick(){
 function startMusic(){
   if(MUS.on) return;
   const c=ensureAudio(); if(!c) return;
-  if(!MUS.gain){ MUS.gain=c.createGain(); MUS.gain.connect(master); }
+  if(!MUS.gain){ MUS.gain=c.createGain(); MUS.gain.connect(musVol||master); }
   MUS.gain.gain.cancelScheduledValues(c.currentTime);
   MUS.gain.gain.setValueAtTime(0.0001,c.currentTime);
   MUS.gain.gain.linearRampToValueAtTime(0.80,c.currentTime+2.0);   // 淡入 2 秒
@@ -5889,6 +5911,25 @@ sndBtn.addEventListener('click',()=>{          // 音效開關（不影響音樂
   sndBtn.textContent = muted?'🔇':'🔊';
   if(!muted) sfx('hit');
 });
+// ---- 音量面板：音樂／音效分開調整 ----
+const volPanel=document.getElementById('volPanel');
+const volMEl=document.getElementById('volM'), volSEl=document.getElementById('volS');
+const volMv=document.getElementById('volMv'), volSv=document.getElementById('volSv');
+function applyVol(save){
+  if(master) master.gain.value=0.5*volS;      // 音效總線
+  if(musVol) musVol.gain.value=volM;          // 音樂總線
+  volMv.textContent=Math.round(volM*100)+'%';
+  volSv.textContent=Math.round(volS*100)+'%';
+  if(save!==false){ try{ localStorage.setItem('neko3d_vol',JSON.stringify({m:volM,s:volS})); }catch(e){} }
+  return 1;
+}
+volMEl.value=Math.round(volM*100); volSEl.value=Math.round(volS*100);
+volMv.textContent=Math.round(volM*100)+'%'; volSv.textContent=Math.round(volS*100)+'%';
+volMEl.addEventListener('input',()=>{ volM=volMEl.value/100; applyVol(); });
+volSEl.addEventListener('input',()=>{ volS=volSEl.value/100; applyVol(); });
+volSEl.addEventListener('change',()=>{ if(!muted) sfx('hit'); });
+document.getElementById('volBtn').addEventListener('click',()=>{ volPanel.classList.toggle('on'); });
+document.getElementById('volClose').addEventListener('click',()=>volPanel.classList.remove('on'));
 musBtn.addEventListener('click',()=>{          // 音樂開關（不影響音效）
   musicMuted=!musicMuted;
   musBtn.textContent = musicMuted?'🚫':'🎵';
@@ -7867,6 +7908,13 @@ function tick(){
   G.cycleAutoSpd=()=>{ cycleAutoSpd(); return autoSpd; };
   G.autoState=()=>({on:autoAtk, spd:autoSpd, cls:autoBtnEl.className, txt:autoSpdEl.textContent});
   G.gameSpd=()=>autoSpd;
+  G.vol=()=>({m:+volM.toFixed(2), s:+volS.toFixed(2),
+              master:master?+master.gain.value.toFixed(3):null,
+              mus:musVol?+musVol.gain.value.toFixed(3):null,
+              panel:volPanel.className, txt:[volMv.textContent,volSv.textContent]});
+  G.setVol=(m,s)=>{ if(typeof m==='number'){ volM=Math.max(0,Math.min(1,m)); volMEl.value=Math.round(volM*100); }
+                    if(typeof s==='number'){ volS=Math.max(0,Math.min(1,s)); volSEl.value=Math.round(volS*100); }
+                    return applyVol(); };
   G.killPlayer=()=>{ playerHp=1; damagePlayer(999,{x:0,z:0}); return 1; };
   G.charge=()=>({on:!!heavyOn, t:+(chargeT||0).toFixed(3), pct:+(Math.min(1,(chargeT||0)/0.35)*100).toFixed(0)});
   G.camState=()=>({yaw:+CAM.yaw.toFixed(2), auto:autoCam, facing:+player.rotation.y.toFixed(2),
