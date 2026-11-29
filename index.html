@@ -135,6 +135,12 @@
     background:#0d2233;border:1px solid #2a5570;border-radius:10px;margin-bottom:6px;font-size:15px}
   #statsPanel .stRow b{color:#7fd8ff}
   #statsPanel .stRow .k{color:#a8c8dd}
+  #statsWrap{display:flex;gap:12px;align-items:stretch;height:calc(100vh - 150px)}
+  #statView{flex:0 0 38%;position:relative;background:#08192a;border:1px solid #2a5570;
+    border-radius:12px;overflow:hidden;min-width:120px}
+  #statCanvas{width:100%;height:100%;display:block;touch-action:none}
+  #statHint{position:absolute;bottom:6px;left:0;right:0;text-align:center;font-size:11px;color:#7fa8c4;pointer-events:none}
+  #statsBody{flex:1;min-width:0;overflow:auto}
   #statClose{margin-top:14px;padding:12px 22px;border-radius:12px;font-size:16px;font-weight:800;
     background:#7fd8ff;color:#04202e;border:none}
   #farmRow{display:flex;align-items:center;gap:10px;margin:6px 0 4px}
@@ -344,7 +350,10 @@
 </div>
 <div id="statsPanel">
   <h3>主角素質</h3>
-  <div id="statsBody"></div>
+  <div id="statsWrap">
+    <div id="statView"><canvas id="statCanvas"></canvas><div id="statHint">拖曳旋轉人物</div></div>
+    <div id="statsBody"></div>
+  </div>
   <button id="statClose">關閉</button>
 </div>
 <div id="sysPanel">
@@ -6599,6 +6608,62 @@ function buildStats(){
   h+=statRow('掛機',FARM.on?('開（'+(FARM.mode==='repeat'?'重複':'接續')+' 第 '+FARM.wave+' 波）'):'關');
   return h;
 }
+// ---- 左側 3D 主角預覽（可拖曳旋轉）----
+let pv=null;   // {renderer,scene,cam,obj,mixer,rot,auto}
+function initPreview(){
+  if(pv || !model) return pv;
+  const cvs2=document.getElementById('statCanvas');
+  const r2=new THREE.WebGLRenderer({canvas:cvs2,alpha:true,antialias:true});
+  r2.setPixelRatio(Math.min(devicePixelRatio||1,2));
+  const sc2=new THREE.Scene();
+  const cam2=new THREE.PerspectiveCamera(38,1,0.1,60);
+  sc2.add(new THREE.HemisphereLight(0xdff1ff,0x35506a,1.15));
+  const dl=new THREE.DirectionalLight(0xffffff,1.5); dl.position.set(2.5,4,3); sc2.add(dl);
+  const dl2=new THREE.DirectionalLight(0xffd9b0,0.6); dl2.position.set(-3,2,-2.5); sc2.add(dl2);
+  const obj=THREE.SkeletonUtils.clone(model);
+  sc2.add(obj);
+  const bb=new THREE.Box3().setFromObject(obj);
+  const h=Math.max(0.6, bb.max.y-bb.min.y);
+  const cy=(bb.max.y+bb.min.y)/2;
+  cam2.position.set(0, cy+h*0.06, h*2.05);
+  cam2.lookAt(0, cy, 0);
+  const mx=new THREE.AnimationMixer(obj);
+  if(heroClips && heroClips.length){
+    const idle=heroClips.find(c=>/idle/i.test(c.name))||heroClips[0];
+    mx.clipAction(idle).play();
+  }
+  pv={renderer:r2, scene:sc2, cam:cam2, obj:obj, mixer:mx, rot:0, dragging:false,
+      bh:h, bw:Math.max(0.3, bb.max.x-bb.min.x), cy:cy};
+  // 拖曳旋轉
+  let lx=0;
+  cvs2.addEventListener('pointerdown',e=>{ e.preventDefault(); pv.dragging=true; lx=e.clientX; cvs2.setPointerCapture&&cvs2.setPointerCapture(e.pointerId); });
+  cvs2.addEventListener('pointermove',e=>{ if(!pv.dragging) return; pv.rot+=(e.clientX-lx)*0.012; lx=e.clientX; });
+  const up=()=>{ pv.dragging=false; };
+  cvs2.addEventListener('pointerup',up); cvs2.addEventListener('pointercancel',up); cvs2.addEventListener('pointerleave',up);
+  return pv;
+}
+function resizePreview(){
+  if(!pv) return;
+  const box=document.getElementById('statView');
+  const w=Math.max(60, box.clientWidth), hgt=Math.max(60, box.clientHeight);
+  pv.renderer.setSize(w,hgt,false);
+  pv.cam.aspect=w/hgt; pv.cam.updateProjectionMatrix();
+  // 依實際畫面比例自動抓距離，直式細長也不會被裁掉
+  const tan=Math.tan(pv.cam.fov*Math.PI/360);
+  const asp=Math.max(0.12,pv.cam.aspect);
+  // 目標：人物約占畫面高度 75%，寬度留 35% 餘裕（旋轉時不會被切）
+  const needH=(pv.bh/0.75)/(2*tan);
+  const needW=(pv.bw*1.35/asp)/(2*tan);
+  const d=Math.max(needH, needW);
+  pv.cam.position.set(0, pv.cy+pv.bh*0.06, d);
+  pv.cam.lookAt(0, pv.cy, 0);
+}
+function renderPreview(dt){
+  if(!pv) return;
+  pv.mixer.update(dt);
+  pv.obj.rotation.y=pv.rot;
+  pv.renderer.render(pv.scene,pv.cam);
+}
 function openStats(){
   const el=document.getElementById('statsPanel');
   document.getElementById('statsBody').innerHTML=buildStats();
@@ -6606,9 +6671,12 @@ function openStats(){
   if(!paused) setPause(true);
   pauseOv.style.display='none';
   G.statsOpen=true;
+  window.__pvOpen=true; initPreview(); resizePreview();
 }
 function closeStats(){
-  document.getElementById('statsPanel').style.display='none'; G.statsOpen=false; setPause(false);
+  document.getElementById('statsPanel').style.display='none'; G.statsOpen=false; window.__pvOpen=false;
+  G.pvRot=pv?+pv.rot.toFixed(2):null;
+  setPause(false);
 }
 document.getElementById('statBtn').addEventListener('click',()=>{ if(G.statsOpen) closeStats(); else openStats(); });
 document.getElementById('statClose').addEventListener('click',closeStats);
@@ -7199,7 +7267,7 @@ let bottleProto=null;
 // ---------- 角色 ----------
 const player=new THREE.Group(); scene.add(player);
 let playerBar=null;
-let mixer=null, actions={}, current=null, model=null;
+let mixer=null, actions={}, current=null, model=null, heroClips=[];
 const CLIP_SPEED={Idle:1,Walk:1,Run:1,Attack:1};
 
 function b64ToArrayBuffer(b64){
@@ -7224,6 +7292,7 @@ loader.parse(b64ToArrayBuffer(document.getElementById('glb').textContent.trim())
   model.position.y -= bb.min.y;
   G.footOffset=+(-bb.min.y).toFixed(3);
   player.add(model);
+  heroClips=gltf.animations||[];
   mixer=new THREE.AnimationMixer(model);
   gltf.animations.forEach(clip=>{
     const a=mixer.clipAction(clip);
@@ -7496,7 +7565,8 @@ function updateGate(){
 }
 const updateRotateHint=updateGate;
 window.addEventListener('orientationchange',()=>{ setTimeout(()=>{resizeView(); updateGate();},250); });
-window.addEventListener('resize',()=>{ setTimeout(updateGate,80); });
+window.addEventListener('resize',()=>{ setTimeout(updateGate,80);
+  if(window.__pvOpen){ setTimeout(()=>{ try{ resizePreview(); }catch(e){} },60); } });
 document.addEventListener('DOMContentLoaded',updateGate);
 setTimeout(updateGate,600);
 setInterval(updateGate, 400);      // 保險：webview / iOS 的 resize 事件不一定會來
@@ -8173,7 +8243,9 @@ function tick(){
   requestAnimationFrame(tick);
   const dtRaw=Math.min(clock.getDelta(),.1);
   const dt=dtRaw*autoSpd;   // 遊戲整體速度倍率（×1／×2／×3，怪物與玩家同步加快）
-  if(paused || G.gated){ renderer.render(scene,camera); return; }   // 暫停 / 未全屏橫屏 → 凍結
+  if(paused || G.gated){ renderer.render(scene,camera);
+    if(G.statsOpen){ try{ renderPreview(Math.min(clock.getDelta(),0.05)); }catch(e){} }
+    return; }   // 暫停 / 未全屏橫屏 → 凍結
   if(hitStop>0){ hitStop-=dt; renderer.render(scene,camera); return; }   // 命中停頓
   G.frames++;
 
@@ -8353,6 +8425,8 @@ function tick(){
   G.startWave=(n)=>{ startWave(n); return WAVE.n; };   // 驗證用
   G.openStats=()=>{ openStats(); return document.getElementById('statsBody').textContent.length; };
   G.statsText=()=>document.getElementById('statsBody').textContent;
+  G.pvInfo=()=>pv?{w:pv.renderer.domElement.width, h:pv.renderer.domElement.height, rot:+pv.rot.toFixed(2), kids:pv.obj.children.length, clips:heroClips.length}:null;
+  G.pvDrag=(dx)=>{ if(pv){ pv.rot+=dx*0.012; } return pv?+pv.rot.toFixed(2):null; };
   G.shopBuy=(name,n)=>{ const it=SHOP_ITEMS.find(x=>x.name.indexOf(name)>=0); if(!it) return -1; return buyLevels(it, n); };
   G.buffBanner=()=>{ const el=document.getElementById('buffBanner'); return {show:el.classList.contains('show'), txt:document.getElementById('buffTxt').textContent, color:document.getElementById('buffTxt').style.color}; };
   G.mimicBuff=()=>{ grantMimicBuff(); return G.buffs(); };
