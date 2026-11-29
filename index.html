@@ -5656,7 +5656,8 @@ function makeDummy(x,z){
   g.userData={base:x,phase:Math.random()*6,hp:3,hit:0};
   scene.add(g); dummies.push(g); return g;
 }
-[[4,3],[-5,4],[3,-5],[-4,-3],[7,-1]].forEach(p=>makeDummy(p[0],p[1]));
+// 重生點的木樁人已移除（用戶要求），保留 makeDummy 供除錯用
+// [[4,3],[-5,4],[3,-5],[-4,-3],[7,-1]].forEach(p=>makeDummy(p[0],p[1]));
 
 // ---------- 音效（WebAudio 程序化，不需要音檔） ----------
 let actx=null, master=null, musVol=null, muted=false, musicMuted=false;
