@@ -136,11 +136,13 @@
   #statsPanel .stRow b{color:#7fd8ff}
   #statsPanel .stRow .k{color:#a8c8dd}
   #statsWrap{display:flex;gap:12px;align-items:stretch;height:calc(100vh - 150px)}
-  #statView{flex:0 0 38%;position:relative;background:#08192a;border:1px solid #2a5570;
+  #statView{flex:0 0 46%;position:relative;background:#08192a;border:1px solid #2a5570;
     border-radius:12px;overflow:hidden;min-width:120px}
+  #statRight{flex:1;min-width:0;display:flex;flex-direction:column}
+  #statRight #statClose{align-self:flex-end;margin-top:8px}
   #statCanvas{width:100%;height:100%;display:block;touch-action:none}
   #statHint{position:absolute;bottom:6px;left:0;right:0;text-align:center;font-size:11px;color:#7fa8c4;pointer-events:none}
-  #statsBody{flex:1;min-width:0;overflow:auto}
+  #statsBody{flex:1;min-width:0;overflow:auto;padding-right:2px}
   #statClose{margin-top:14px;padding:12px 22px;border-radius:12px;font-size:16px;font-weight:800;
     background:#7fd8ff;color:#04202e;border:none}
   #farmRow{display:flex;align-items:center;gap:10px;margin:6px 0 4px}
@@ -148,6 +150,10 @@
     background:#0d2030;border:1px solid #2a4a63;border-radius:10px;padding:8px 6px}
   .farmB{width:52px;height:46px;border-radius:12px;font-size:16px;font-weight:900;
     background:#14304a;color:#cfe8ff;border:1px solid #2a4a63}
+  #redVig{position:fixed;inset:0;pointer-events:none;z-index:18;opacity:0;
+    background:radial-gradient(circle at var(--rx,50%) var(--ry,50%),
+      rgba(255,60,60,.62) 0%, rgba(255,40,40,.42) 16%, rgba(255,0,0,.18) 32%, rgba(255,0,0,0) 52%);
+    transition:opacity .1s linear}
   #buffBanner{position:fixed;left:50%;top:15%;transform:translate(-50%,-50%) scale(.82);
     padding:13px 28px;border-radius:16px;background:rgba(6,16,26,.88);
     border:2px solid #ffd76a;font-size:27px;font-weight:900;color:#fff;letter-spacing:1px;
@@ -298,6 +304,7 @@
 </head>
 <body>
 <div id="loading"><div>載入貓耳少女…</div><div id="bar"><i></i></div></div>
+<div id="redVig"></div>
 <div id="buffBanner"><b id="buffTxt"></b></div>
 <div id="hud">
   <div class="kb"><b>WASD</b> 移動　<b>Shift</b> 跑　<b>空白</b> 丟可樂</div>
@@ -352,10 +359,12 @@
 <div id="statsPanel">
   <h3>主角素質</h3>
   <div id="statsWrap">
-    <div id="statView"><canvas id="statCanvas"></canvas><div id="statHint">拖曳旋轉人物</div></div>
-    <div id="statsBody"></div>
+    <div id="statView"><canvas id="statCanvas"></canvas><div id="statHint">拖曳旋轉／雙指或滾輪縮放</div></div>
+    <div id="statRight">
+      <div id="statsBody"></div>
+      <button id="statClose">關閉</button>
+    </div>
   </div>
-  <button id="statClose">關閉</button>
 </div>
 <div id="sysPanel">
   <h3>存檔 / 新遊戲</h3>
@@ -6638,15 +6647,43 @@ function initPreview(){
     const idle=heroClips.find(c=>/idle/i.test(c.name))||heroClips[0];
     mx.clipAction(idle).play();
   }
-  pv={renderer:r2, scene:sc2, cam:cam2, obj:obj, mixer:mx, rot:0, dragging:false,
+  pv={renderer:r2, scene:sc2, cam:cam2, obj:obj, mixer:mx, rot:0, tilt:0, zoom:1, fitD:h*2.05, dragging:false,
       bh:h, bw:Math.max(0.3, bb.max.x-bb.min.x), cy:cy};
-  // 拖曳旋轉
-  let lx=0;
-  cvs2.addEventListener('pointerdown',e=>{ e.preventDefault(); pv.dragging=true; lx=e.clientX; cvs2.setPointerCapture&&cvs2.setPointerCapture(e.pointerId); });
-  cvs2.addEventListener('pointermove',e=>{ if(!pv.dragging) return; pv.rot+=(e.clientX-lx)*0.012; lx=e.clientX; });
-  const up=()=>{ pv.dragging=false; };
-  cvs2.addEventListener('pointerup',up); cvs2.addEventListener('pointercancel',up); cvs2.addEventListener('pointerleave',up);
+  // 拖曳：左右＝水平旋轉、上下＝俯仰；雙指／滾輪＝縮放
+  let lx=0, ly=0, pinchD=0;
+  const ptrs=new Map();
+  const pdist=()=>{ const a=[...ptrs.values()]; return Math.hypot(a[0].x-a[1].x, a[0].y-a[1].y); };
+  cvs2.addEventListener('pointerdown',e=>{
+    e.preventDefault(); ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(ptrs.size===1){ pv.dragging=true; lx=e.clientX; ly=e.clientY; }
+    else if(ptrs.size===2){ pv.dragging=false; pinchD=pdist(); }
+    cvs2.setPointerCapture&&cvs2.setPointerCapture(e.pointerId);
+  });
+  cvs2.addEventListener('pointermove',e=>{
+    if(ptrs.has(e.pointerId)) ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(ptrs.size>=2){
+      const d=pdist();
+      if(pinchD>0 && d>0){ pv.zoom=Math.max(0.6, Math.min(2.6, pv.zoom*(d/pinchD))); applyPvCam(); }
+      pinchD=d; return;
+    }
+    if(!pv.dragging) return;
+    pv.rot += (e.clientX-lx)*0.012;
+    pv.tilt = Math.max(-1.15, Math.min(1.15, pv.tilt + (e.clientY-ly)*0.010));
+    lx=e.clientX; ly=e.clientY;
+  });
+  const up=e=>{ if(e&&e.pointerId!=null) ptrs.delete(e.pointerId); if(ptrs.size<2) pinchD=0; if(ptrs.size===0) pv.dragging=false; };
+  cvs2.addEventListener('pointerup',up); cvs2.addEventListener('pointercancel',up);
+  cvs2.addEventListener('pointerleave',up);
+  cvs2.addEventListener('wheel',e=>{ e.preventDefault();
+    pv.zoom=Math.max(0.6, Math.min(2.6, pv.zoom*(e.deltaY>0?0.92:1.09))); applyPvCam();
+  },{passive:false});
   return pv;
+}
+function applyPvCam(){
+  if(!pv) return;
+  const d=pv.fitD/pv.zoom;
+  pv.cam.position.set(0, pv.cy+pv.bh*0.06, d);
+  pv.cam.lookAt(0, pv.cy, 0);
 }
 function resizePreview(){
   if(!pv) return;
@@ -6658,16 +6695,16 @@ function resizePreview(){
   const tan=Math.tan(pv.cam.fov*Math.PI/360);
   const asp=Math.max(0.12,pv.cam.aspect);
   // 目標：人物約占畫面高度 75%，寬度留 35% 餘裕（旋轉時不會被切）
-  const needH=(pv.bh/0.75)/(2*tan);
-  const needW=(pv.bw*1.35/asp)/(2*tan);
-  const d=Math.max(needH, needW);
-  pv.cam.position.set(0, pv.cy+pv.bh*0.06, d);
-  pv.cam.lookAt(0, pv.cy, 0);
+  const needH=(pv.bh/0.88)/(2*tan);       // 人物盡量大：佔畫面高 88%
+  const needW=(pv.bw*1.22/asp)/(2*tan);
+  pv.fitD=Math.max(needH, needW);
+  applyPvCam();
 }
 function renderPreview(dt){
   if(!pv) return;
   pv.mixer.update(dt);
   pv.obj.rotation.y=pv.rot;
+  pv.obj.rotation.x=pv.tilt;
   pv.renderer.render(pv.scene,pv.cam);
 }
 function openStats(){
@@ -7142,6 +7179,19 @@ let hurtT=0, toastT=0;
 let lastHurt=-99;
 // ---- 掛機（固定波次重複刷，離線／掛著升級）----
 const FARM={on:false, wave:1, mode:'repeat'};   // mode: repeat＝固定同一波／next＝打完接下一波
+let redVigT=null;
+function flashRed(){
+  const el=document.getElementById('redVig'); if(!el) return;
+  try{
+    const v=player.position.clone(); v.y+=1.1; v.project(camera);
+    const x=(v.x*0.5+0.5)*window.innerWidth, y=(-v.y*0.5+0.5)*window.innerHeight;
+    el.style.setProperty('--rx', Math.max(0,Math.min(100,x/window.innerWidth*100)).toFixed(1)+'%');
+    el.style.setProperty('--ry', Math.max(0,Math.min(100,y/window.innerHeight*100)).toFixed(1)+'%');
+  }catch(e){}
+  el.style.opacity='1';
+  clearTimeout(redVigT);
+  redVigT=setTimeout(()=>{ el.style.opacity='0'; }, 90);
+}
 function nearestLivingDist(){
   let bd=1e9;
   for(const m of monsters){ if(m.state==='dead') continue;
@@ -7195,6 +7245,7 @@ function damagePlayer(v,from,src){
     if(now-lastHurt<180) return;
   }
   lastHurt=now;
+  flashRed();
   if(from){                          // 被擊退一小段
     const dx=player.position.x-from.x, dz=player.position.z-from.z;
     const d=Math.hypot(dx,dz)||1;
@@ -8431,8 +8482,12 @@ function tick(){
   G.startWave=(n)=>{ startWave(n); return WAVE.n; };   // 驗證用
   G.openStats=()=>{ openStats(); return document.getElementById('statsBody').textContent.length; };
   G.statsText=()=>document.getElementById('statsBody').textContent;
-  G.pvInfo=()=>pv?{w:pv.renderer.domElement.width, h:pv.renderer.domElement.height, rot:+pv.rot.toFixed(2), kids:pv.obj.children.length, clips:heroClips.length}:null;
-  G.pvDrag=(dx)=>{ if(pv){ pv.rot+=dx*0.012; } return pv?+pv.rot.toFixed(2):null; };
+  G.pvInfo=()=>pv?{w:pv.renderer.domElement.width, h:pv.renderer.domElement.height, rot:+pv.rot.toFixed(2),
+    tilt:+pv.tilt.toFixed(2), zoom:+pv.zoom.toFixed(2), kids:pv.obj.children.length, clips:heroClips.length}:null;
+  G.pvDrag=(dx,dy)=>{ if(pv){ pv.rot+=dx*0.012; pv.tilt=Math.max(-1.15,Math.min(1.15,pv.tilt+(dy||0)*0.010)); } return pv?+pv.rot.toFixed(2):null; };
+  G.pvZoom=(z)=>{ if(pv){ pv.zoom=Math.max(0.6,Math.min(2.6,z)); applyPvCam(); } return pv?+pv.zoom.toFixed(2):null; };
+  G.redVig=()=>{ const el=document.getElementById('redVig'); return {op:el.style.opacity, rx:el.style.getPropertyValue('--rx'), ry:el.style.getPropertyValue('--ry')}; };
+  G.flashRed=()=>{ flashRed(); return G.redVig(); };
   G.shopBuy=(name,n)=>{ const it=SHOP_ITEMS.find(x=>x.name.indexOf(name)>=0); if(!it) return -1; return buyLevels(it, n); };
   G.buffBanner=()=>{ const el=document.getElementById('buffBanner'); return {show:el.classList.contains('show'), txt:document.getElementById('buffTxt').textContent, color:document.getElementById('buffTxt').style.color}; };
   G.mimicBuff=()=>{ grantMimicBuff(); return G.buffs(); };
