@@ -53,11 +53,11 @@
     filter:drop-shadow(0 2px 6px #000a)}
   #dirHint.on{display:flex;animation:dirPulse 1.1s ease-in-out infinite}
   @keyframes dirPulse{0%,100%{opacity:.55}50%{opacity:1}}
-  #dirArrow{font-size:30px;line-height:1;color:#ffd84a;text-shadow:0 0 8px #ff8a00}
+  #dirArrow{width:34px;height:34px;line-height:0;filter:drop-shadow(0 0 6px #ff8a00cc)}
   #dirTxt{font-size:12px;color:#ffe9b0;letter-spacing:.5px}
   @media (orientation:landscape) and (pointer:coarse){
     #dirHint{bottom:96px}
-    #dirArrow{font-size:24px}
+    #dirArrow{width:26px;height:26px}
   }
   #mm.small{width:52px;height:52px;opacity:.9}
   #mmMin{position:fixed;z-index:47;width:24px;height:24px;border-radius:50%;
@@ -156,6 +156,13 @@
   .btn:active,.btn.on{background:#6fd0ff88;border-color:#bfe9ff}
   #atk{width:92px;height:92px;background:#ff7a7a33;border-color:#ffb3b366}
   #extra{position:fixed;right:82px;bottom:134px;display:none;gap:12px;z-index:20}
+  #autoWrap{position:fixed;right:82px;bottom:206px;display:none;gap:10px;z-index:20}
+  #autoWrap .mini{width:48px;height:48px;border-radius:50%;background:#0b1220aa;
+    border:2px solid #ffffff33;color:#eaf6ff;display:flex;align-items:center;justify-content:center;
+    font-size:17px;font-weight:800;user-select:none;-webkit-tap-highlight-color:transparent;
+    transition:background .15s,border-color .15s,box-shadow .15s}
+  #autoBtn.on{background:#2ecc7144;border-color:#2ecc71;box-shadow:0 0 14px #2ecc71aa}
+  #autoSpd{font-size:16px;color:#ffd76a;border-color:#ffd76a66}
   #extra .btn{width:66px;height:66px;font-size:24px;background:#8fd0ff22;border-color:#9fd8ff55}
   #extra .btn:active,#extra .btn.on{background:#ffd76a88;border-color:#ffe6a0}
   #topbar{position:fixed;right:12px;top:10px;display:flex;gap:8px;z-index:30}
@@ -174,7 +181,7 @@
   #zoomv{min-width:34px;text-align:right;font-variant-numeric:tabular-nums}
   #hint{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);color:#a9bcd8;
     font-size:12px;text-align:center;z-index:10;pointer-events:none}
-  @media (pointer:coarse){#pad,#btns,#extra{display:flex}#hint,.kb{display:none}}
+  @media (pointer:coarse){#pad,#btns,#extra,#autoWrap{display:flex}#hint,.kb{display:none}}
   #gate{position:fixed;inset:0;z-index:55;display:none;flex-direction:column;
     align-items:center;justify-content:center;gap:14px;background:#04080fee;
     color:#dff1ff;text-align:center;padding:24px}
@@ -199,6 +206,8 @@
     .btn{width:64px;height:64px;font-size:13px}
     #atk{width:76px;height:76px}
     #btns{right:66px;bottom:16px;gap:10px}
+    #autoWrap{right:66px;bottom:166px;gap:8px}
+    #autoWrap .mini{width:42px;height:42px;font-size:15px}
     #extra{right:66px;bottom:100px;gap:10px}
     #extra .btn{width:56px;height:56px;font-size:20px}
     #topbar{right:10px;top:8px;gap:6px}
@@ -230,7 +239,8 @@
   <div class="dsub">回到 <b id="dWave">第 1 波</b> 重新開始…</div>
 </div></div>
 <div id="bossBar"><div id="bossName">BOSS</div><div id="bossWrap"><div id="bossFill"></div></div></div>
-<div id="dirHint"><div id="dirArrow">▲</div><div id="dirTxt">最近怪物</div></div>
+<div id="dirHint"><div id="dirArrow"><svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true">
+  <path d="M12 1.6 L20.4 12.6 H14.9 V22.4 H9.1 V12.6 H3.6 Z" fill="#ffd84a" stroke="#ff8a00" stroke-width="1.2" stroke-linejoin="round"/></svg></div><div id="dirTxt">最近怪物</div></div>
 <div id="mmBig"><canvas id="mmBigCv" width="720" height="720"></canvas><div id="mmBigTip">點畫面任何位置關閉</div></div>
 <div id="topbar"><div class="tbtn" id="camBtn">🎥</div><div class="tbtn" id="shopBtn">🛒</div><div class="tbtn" id="pause">⏸</div><div class="tbtn" id="mus">🎵</div><div class="tbtn" id="snd">🔊</div><div class="tbtn" id="fs">全屏</div></div>
 <div id="zoombar">鏡頭 <input id="zoom" type="range" min="22" max="120" step="1" value="50"><span id="zoomv">5.0</span></div>
@@ -265,6 +275,7 @@
   <button id="shopClose">關閉</button>
 </div>
 <div id="pad" style="display:none"><div id="stick"></div></div>
+<div id="autoWrap"><div id="autoBtn" class="mini" title="自動攻擊">🤖</div><div id="autoSpd" class="mini" title="自動攻擊速度">×1</div></div>
 <div id="extra">
   <div class="btn" id="roll">🌀<div class="cdwrap"><i></i></div></div>
   <div class="btn" id="heavy">⚡<div class="chg"><i></i></div><span class="chgtxt">0.35s</span><div class="cdwrap"><i></i></div></div>
@@ -6889,6 +6900,22 @@ const atkBtn=document.getElementById('atk');
 let atkHeld=false;
 function atkDown(e){ if(e&&e.preventDefault)e.preventDefault(); atkHeld=true; attack(); }
 function atkUp(){ atkHeld=false; }
+// ---- 自動攻擊 + 速度（×1／×2／×3／×5）----
+let autoAtk=false, autoSpd=1;
+const autoBtnEl=document.getElementById('autoBtn'), autoSpdEl=document.getElementById('autoSpd');
+function setAutoAtk(on){
+  autoAtk=!!on;
+  autoBtnEl.classList.toggle('on',autoAtk);
+  toast(autoAtk?('自動攻擊：開　速度 ×'+autoSpd):'自動攻擊：關');
+}
+function cycleAutoSpd(){
+  const cyc=[1,2,3,5];
+  autoSpd=cyc[(cyc.indexOf(autoSpd)+1)%cyc.length];
+  autoSpdEl.textContent='×'+autoSpd;
+  toast('自動攻擊速度 ×'+autoSpd);
+}
+autoBtnEl.addEventListener('pointerdown',e=>{ e.preventDefault(); setAutoAtk(!autoAtk); });
+autoSpdEl.addEventListener('pointerdown',e=>{ e.preventDefault(); cycleAutoSpd(); });
 atkBtn.addEventListener('pointerdown',atkDown);
 atkBtn.addEventListener('pointerup',atkUp);
 atkBtn.addEventListener('pointercancel',atkUp);
@@ -7136,6 +7163,7 @@ function startHit(step, mul, rng, kb, dur, hitT, ts){
 }
 function attack(){
   if(!G.ready||rolling||heavyLock>0) return;
+  G.atkCount=(G.atkCount||0)+1;
   lastAtkAt=performance.now()*0.001;
   if(attacking){ queued=true; return; }        // 連按排隊下一段
   faceNearest(12.0*rangeMul());   // 可樂是遠程，投擲前轉向射程內最近怪
@@ -7710,6 +7738,7 @@ const heavyChgEl=document.querySelector('#heavy .chg>i');
 const heavyTxtEl=document.querySelector('#heavy .chgtxt');
 let vibOn=true;
 const dirArrowEl=document.getElementById('dirArrow');
+const _cf=new THREE.Vector3(), _cr=new THREE.Vector3(), _UP=new THREE.Vector3(0,1,0);
 const dirTxtEl=document.getElementById('dirTxt');
 const pauseBtn=document.getElementById('pause'), pauseOv=document.getElementById('pauseOv');
 function setPause(v){
@@ -7770,7 +7799,8 @@ function tick(){
   if(attacking){
     attackT+=dt;
     if(attackT>atkHitT&&!didHit){didHit=true; throwCola(curAtkMul, curAtkMul>=1.8);}
-    if(attackT>atkDur){
+    const atkDurNow = atkDur/(autoAtk?autoSpd:1);
+    if(attackT>atkDurNow){
       attacking=false; comboT=0.72;
       if(heavyPending){ heavyPending=false; doHeavy(); }
       else if(queued){ queued=false; attack(); }
@@ -7782,6 +7812,9 @@ function tick(){
   }
   // 按住攻擊鍵 → 上一擊結束立刻接下一擊（連擊）
   if(atkHeld && !attacking && !heavyOn && !rolling && G.ready) attack();
+  // 自動攻擊：持續對最近怪物丟可樂（速度 ×1／2／3／5 縮短出招間隔並加快動作）
+  if(autoAtk && !attacking && !heavyOn && !rolling && G.ready && !paused && !G.gated && playerHp>0) attack();
+  if(mixer) mixer.timeScale = (attacking&&autoAtk) ? autoSpd : 1;
 
   // 相機相對方向：fwd 是「鏡頭往角色看」的平面方向，right = fwd × up
   // 相機在 -Z 看 +Z 時，right 會是 -X，所以不能直接拿世界 X 當左右（那會左右顛倒）
@@ -7830,6 +7863,9 @@ function tick(){
   G.setSkill=(k,n)=>{ P[k]=n; return G.skills(); };
   G.bolts=()=>bolts.length;
   G.setAutoCam=(v)=>{ setAutoCam(v); return autoCam; };
+  G.setAutoAtk=on=>{ setAutoAtk(on); return autoAtk; };
+  G.cycleAutoSpd=()=>{ cycleAutoSpd(); return autoSpd; };
+  G.autoState=()=>({on:autoAtk, spd:autoSpd, cls:autoBtnEl.className, txt:autoSpdEl.textContent});
   G.killPlayer=()=>{ playerHp=1; damagePlayer(999,{x:0,z:0}); return 1; };
   G.charge=()=>({on:!!heavyOn, t:+(chargeT||0).toFixed(3), pct:+(Math.min(1,(chargeT||0)/0.35)*100).toFixed(0)});
   G.camState=()=>({yaw:+CAM.yaw.toFixed(2), auto:autoCam, facing:+player.rotation.y.toFixed(2),
@@ -7865,6 +7901,9 @@ function tick(){
   G.aimRange=()=>+(12.0*rangeMul()).toFixed(1);
   G.colaHits=()=>colas.map(c=>c.hitSet.length);
   G.spawn=(kind)=>spawnMonster({kind:kind});      // 驗證用：直接生一隻指定怪
+  G.mons=()=>monsters;                            // 驗證用：取怪物陣列
+  G.setIdle=(sec)=>{ lastAtkAt=performance.now()*0.001-sec; return 1; };
+  G.dirState=()=>({tf:dirArrowEl.style.transform, on:dirHintEl.className, txt:dirTxtEl.textContent, dbg:G._dir});
   G.lidRot=()=>{ const m=monsters.find(x=>x.kind==='mimic'); return m? +m.inner.userData.parts.hinge.rotation.x.toFixed(2) : null; };
   G.monDist=()=>{ const m=monsters.find(x=>x.kind==='mimic'); return m? +Math.hypot(player.position.x-m.root.position.x, player.position.z-m.root.position.z).toFixed(2):null; };
   G.startWave=(n)=>{ startWave(n); return WAVE.n; };   // 驗證用
@@ -8166,10 +8205,17 @@ function tick(){
     const idle=nowS-lastAtkAt;
     if(nearM && idle>7 && !G.gated && !paused){
       dirHintEl.classList.add('on');
-      const b=Math.atan2(nearM.root.position.x-player.position.x,
-                         nearM.root.position.z-player.position.z);
-      const rel=b-player.rotation.y;
-      dirArrowEl.style.transform='rotate('+(-rel*180/Math.PI).toFixed(1)+'deg)';
+      // 用相機基底算螢幕方向（投影法在怪物位於相機後方時會翻轉，故不用）
+      // 0° = 螢幕正上方（相機前方），順時針為正
+      camera.getWorldDirection(_cf); _cf.y=0;
+      if(_cf.lengthSq()<1e-6) _cf.set(0,0,1); else _cf.normalize();
+      _cr.crossVectors(_cf, _UP).normalize();          // 螢幕右方
+      const dxm=nearM.root.position.x-player.position.x,
+            dzm=nearM.root.position.z-player.position.z;
+      const sx=dxm*_cr.x+dzm*_cr.z, sy=dxm*_cf.x+dzm*_cf.z;
+      const ang=Math.atan2(sx, sy)*180/Math.PI;
+      dirArrowEl.style.transform='rotate('+ang.toFixed(1)+'deg)';
+      G._dir={sx:+sx.toFixed(3), sy:+sy.toFixed(3), ang:+ang.toFixed(1)};
       dirTxtEl.textContent='最近怪物 '+Math.round(nd)+' m';
     }else{
       dirHintEl.classList.remove('on');
