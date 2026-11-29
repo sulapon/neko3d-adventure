@@ -7076,7 +7076,7 @@ function setAutoAtk(on){
 }
 // 遊戲整體速度（含怪物走路／攻擊、玩家動作、投擲物、冷卻）
 function cycleAutoSpd(){
-  const cyc=[1,2,3];
+  const cyc=[0.5,1,2,3];
   autoSpd=cyc[(cyc.indexOf(autoSpd)+1)%cyc.length];
   autoSpdEl.textContent='×'+autoSpd;
   toast('遊戲速度 ×'+autoSpd);
