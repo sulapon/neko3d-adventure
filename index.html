@@ -255,7 +255,7 @@
 <div id="dirHint"><div id="dirArrow"><svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true">
   <path d="M12 1.6 L20.4 12.6 H14.9 V22.4 H9.1 V12.6 H3.6 Z" fill="#ffd84a" stroke="#ff8a00" stroke-width="1.2" stroke-linejoin="round"/></svg></div><div id="dirTxt">最近怪物</div></div>
 <div id="mmBig"><canvas id="mmBigCv" width="720" height="720"></canvas><div id="mmBigTip">點畫面任何位置關閉</div></div>
-<div id="topbar"><div class="tbtn" id="camBtn">🎥</div><div class="tbtn" id="shopBtn">🛒</div><div class="tbtn" id="pause">⏸</div><div class="tbtn" id="mus">🎵</div><div class="tbtn" id="snd">🔊</div><div class="tbtn" id="volBtn">🎚</div><div class="tbtn" id="fs">全屏</div></div>
+<div id="topbar"><div class="tbtn" id="camBtn">🎥</div><div class="tbtn" id="shopBtn">🛒</div><div class="tbtn" id="pause">⏸</div><div class="tbtn" id="volBtn">🎚</div><div class="tbtn" id="fs">全屏</div></div>
 <div id="volPanel">
   <div class="vrow"><span>音樂</span><input id="volM" type="range" min="0" max="100" step="5" value="80"><b id="volMv">80%</b></div>
   <div class="vrow"><span>音效</span><input id="volS" type="range" min="0" max="100" step="5" value="100"><b id="volSv">100%</b></div>
@@ -5907,7 +5907,8 @@ G.musicTest=async function(sec){
 
 const sndBtn=document.getElementById('snd');
 const musBtn=document.getElementById('mus');
-sndBtn.addEventListener('click',()=>{          // 音效開關（不影響音樂）
+// 音效／音樂開關按鈕已移除：改用 🎚 音量面板（拉到 0 即靜音）
+if(sndBtn) sndBtn.addEventListener('click',()=>{
   muted=!muted;
   sndBtn.textContent = muted?'🔇':'🔊';
   if(!muted) sfx('hit');
@@ -5931,7 +5932,7 @@ volSEl.addEventListener('input',()=>{ volS=volSEl.value/100; applyVol(); });
 volSEl.addEventListener('change',()=>{ if(!muted) sfx('hit'); });
 document.getElementById('volBtn').addEventListener('click',()=>{ volPanel.classList.toggle('on'); });
 document.getElementById('volClose').addEventListener('click',()=>volPanel.classList.remove('on'));
-musBtn.addEventListener('click',()=>{          // 音樂開關（不影響音效）
+if(musBtn) musBtn.addEventListener('click',()=>{   // 音樂開關（不影響音效）
   musicMuted=!musicMuted;
   musBtn.textContent = musicMuted?'🚫':'🎵';
   if(musicMuted) stopMusic(0.4); else startMusic();
