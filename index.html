@@ -6912,7 +6912,7 @@ heavyBtn.addEventListener('pointerleave',heavyEnd);
 heavyBtn.addEventListener('contextmenu',e=>e.preventDefault());
 let mobileRun=false;
 
-// ---------- 視角：拖曳旋轉、滾輪／雙指縮放 ----------
+// ---------- 視角：拖曳旋轉、滾輪縮放（雙指縮放已移除）----------
 const cvs=renderer.domElement;
 let dragId=null, lastX=0, lastY=0, pinchD=0;
 // ---- 浮動虛擬搖桿：在左半螢幕任意位置按下＝搖桿中心，拖曳決定方向 ----
@@ -6957,24 +6957,7 @@ cvs.addEventListener('wheel',e=>{
   e.preventDefault();
   CAM.dist=Math.max(CAM.minDist,Math.min(CAM.maxDist,CAM.dist+e.deltaY*0.004));
 },{passive:false});
-// 雙指縮放（觸控）
-cvs.addEventListener('touchstart',e=>{
-  if(e.touches.length===2){
-    pinchD=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,
-                      e.touches[0].clientY-e.touches[1].clientY);
-  }
-},{passive:false});
-cvs.addEventListener('touchmove',e=>{
-  if(e.touches.length===2){
-    const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,
-                       e.touches[0].clientY-e.touches[1].clientY);
-    if(pinchD>0){
-      CAM.dist=Math.max(CAM.minDist,Math.min(CAM.maxDist,CAM.dist*(pinchD/Math.max(d,1))));
-    }
-    pinchD=d; e.preventDefault();
-  }
-},{passive:false});
-cvs.addEventListener('touchend',e=>{ if(e.touches.length<2) pinchD=0; });
+// 雙指縮放已移除：鏡頭遠近只用右上角「鏡頭」滑桿調整
 // 雙擊／雙點還原視角
 let lastTap=0;
 cvs.addEventListener('pointerup',e=>{
