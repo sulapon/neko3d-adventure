@@ -95,8 +95,9 @@
   #expwrap{width:152px;height:5px;border-radius:3px;background:#0b1a2a99;margin-top:4px;overflow:hidden}
   #expbar{display:block;height:100%;width:0%;background:linear-gradient(90deg,#ffd76a,#ff9f2e);transition:width .2s}
   #dmgLayer{position:fixed;inset:0;pointer-events:none;z-index:30;overflow:hidden}
-  #combo{position:fixed;left:50%;top:96px;transform:translateX(-50%) scale(1);z-index:25;
+  #combo{position:fixed;left:56%;top:112px;transform:translateX(-50%) scale(1);z-index:25;
     pointer-events:none;color:#ffd76a;font-weight:900;font-size:26px;letter-spacing:2px;
+    padding:3px 14px;border-radius:14px;background:rgba(6,14,22,.55);
     text-shadow:0 3px 10px #000c,0 0 18px #ff9f2e88;opacity:0;transition:opacity .18s,transform .12s}
   #combo.on{opacity:1}
   .dmg{position:absolute;left:0;top:0;font-weight:900;font-size:20px;text-shadow:0 2px 6px #000c;
@@ -231,7 +232,7 @@
     .tbtn{padding:6px 10px;font-size:12px}
     #zoombar{top:44px;padding:6px 10px}
     #zoom{width:86px}
-    #combo{top:70px;font-size:22px}
+    #combo{top:96px;font-size:22px}
     #stat{font-size:11px}
   }
 </style>
@@ -241,7 +242,6 @@
 <div id="hud">
   <div class="kb"><b>WASD</b> 移動　<b>Shift</b> 跑　<b>空白</b> 丟可樂</div>
   <div class="kb"><b>拖曳畫面</b> 轉視角　<b>滾輪／雙指／鏡頭條</b> 縮放　<b>雙擊</b> 還原</div>
-  <div id="stat">—</div>
   <div id="hpwrap"><i id="hpbar"></i></div><div id="hptext">HP 100</div>
   <div id="stat2">第 1 波 · Lv.1 · 🪙 0</div>
   <div id="expwrap"><i id="expbar"></i></div>
@@ -6135,7 +6135,7 @@ function updateDmg(dt){
 function updateHud(){
   const el=document.getElementById('stat2');
   if(el) el.textContent='第 '+WAVE.n+' 波 · Lv.'+P.level+' · 🪙 '+P.coins+
-    ((P.weapon||0)>0?' · ⚔️'+P.weapon:'')+' · '+diff().name+' · 最高 '+P.best;
+    ((P.weapon||0)>0?' · ⚔️'+P.weapon:'')+' · 難度 '+diff().name+' · 最高 '+P.best+' 波';
   const eb=document.getElementById('expbar');
   if(eb) eb.style.width=Math.min(100,(P.exp/expNeed())*100)+'%';
   const sc=document.getElementById('shopCoins');
@@ -8346,11 +8346,6 @@ function tick(){
   if(mixer) mixer.update(dt);
   renderer.render(scene,camera);
 
-  if(G.frames%12===0){
-    document.getElementById('stat').textContent=
-      '動作 '+G.anim+'　速度 '+G.speed.toFixed(1)+'　座標 '+
-      G.pos.x.toFixed(1)+', '+G.pos.z.toFixed(1);
-  }
 }
 tick();
 
