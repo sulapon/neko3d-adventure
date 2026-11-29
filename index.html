@@ -4957,6 +4957,23 @@ function rock(x,z,s){
   m.castShadow=true; m.receiveShadow=true; return m;
 }
 
+// ---------- 土路（頂點染色用） ----------
+const PATH=[[0,0],[-6,5],[-17,13],[6,24],[2,10],[19,-15],[-4,-9],[-20,-18],[17,17],[0,0]];
+function segDist(px,pz,ax,az,bx,bz){
+  const dx=bx-ax, dz=bz-az;
+  const L=dx*dx+dz*dz;
+  let t=L>0?((px-ax)*dx+(pz-az)*dz)/L:0;
+  t=Math.max(0,Math.min(1,t));
+  return Math.hypot(px-(ax+dx*t), pz-(az+dz*t));
+}
+function pathDist(x,z){
+  let d=1e9;
+  for(let i=0;i<PATH.length-1;i++){
+    d=Math.min(d, segDist(x,z,PATH[i][0],PATH[i][1],PATH[i+1][0],PATH[i+1][1]));
+  }
+  return d;
+}
+
 // ---------- 地形高度函數（丘陵 / 池塘 / 台地） ----------
 const POND={x:19,z:-15,r:6.0,water:-1.05};
 const PLATFORMS=[{x:-17,z:13,r:6.5,h:1.25},{x:-20,z:-18,r:5.5,h:1.7},{x:6,z:24,r:5.0,h:0.9}];
@@ -4986,6 +5003,7 @@ terrGeo.rotateX(-Math.PI/2);
   const pos=terrGeo.attributes.position;
   const col=new Float32Array(pos.count*3);
   const cLow=new THREE.Color(0x8d9c7c), cMid=new THREE.Color(0xd2dcc4), cHigh=new THREE.Color(0xffffff);
+  const cDirt=new THREE.Color(0xa98a63);
   const tmp=new THREE.Color();
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i), z=pos.getZ(i);
@@ -4993,6 +5011,11 @@ terrGeo.rotateX(-Math.PI/2);
     pos.setY(i,y);
     const t=Math.max(0,Math.min(1,(y+2.6)/4.6));
     if(t<0.5) tmp.copy(cLow).lerp(cMid,t*2); else tmp.copy(cMid).lerp(cHigh,(t-0.5)*2);
+    const pd=pathDist(x,z);                        // 土路
+    if(pd<2.2){
+      const w=Math.max(0,Math.min(1,(2.2-pd)/1.5));
+      tmp.lerp(cDirt, w*0.92);
+    }
     col[i*3]=tmp.r; col[i*3+1]=tmp.g; col[i*3+2]=tmp.b;
   }
   terrGeo.setAttribute('color',new THREE.BufferAttribute(col,3));
@@ -5147,6 +5170,368 @@ for(let i=0;i<26;i++){
   const rk=rock(x,z,s); rk.position.y=groundY(x,z)+s*0.55; scene.add(rk);
   obstacles.push({x,z,r:.9*s});
 }
+
+// ================= 場景細節：花草、圍欄、水井、營火、碼頭、遠山、雲、蝴蝶 =================
+const _d=new THREE.Object3D();
+const _c=new THREE.Color();
+
+// ---- 草叢（3 片交叉草葉，instanced）----
+(function grassTufts(){
+  const N=520;
+  const g=new THREE.ConeGeometry(0.055,0.5,3,1,true);
+  const m=new THREE.MeshLambertMaterial({color:0xffffff,side:THREE.DoubleSide});
+  const inst=new THREE.InstancedMesh(g,m,N);
+  let k=0;
+  for(let i=0;i<N*3 && k<N;i++){
+    const a=Math.random()*6.28, r=Math.sqrt(Math.random())*52;
+    const x=Math.cos(a)*r, z=Math.sin(a)*r;
+    if(Math.hypot(x-POND.x,z-POND.z)<POND.r+0.6) continue;
+    if(pathDist(x,z)<1.3) continue;
+    const y=groundY(x,z);
+    _d.position.set(x,y+0.24,z);
+    _d.rotation.set(rnd(-0.16,0.16),Math.random()*3.14,rnd(-0.16,0.16));
+    _d.scale.set(rnd(0.8,1.5),rnd(0.7,1.6),rnd(0.8,1.5));
+    _d.updateMatrix(); inst.setMatrixAt(k,_d.matrix);
+    _c.setHSL(0.26+Math.random()*0.06, 0.42+Math.random()*0.2, 0.34+Math.random()*0.16);
+    inst.setColorAt(k,_c); k++;
+  }
+  inst.count=k; inst.instanceColor.needsUpdate=true;
+  scene.add(inst);
+})();
+
+// ---- 野花 ----
+(function flowers(){
+  const N=180;
+  const g=new THREE.SphereGeometry(0.07,6,5);
+  const m=new THREE.MeshLambertMaterial({color:0xffffff});
+  const inst=new THREE.InstancedMesh(g,m,N);
+  const pal=[0xffd6e6,0xfff2a8,0xffffff,0xd6b8ff,0xffb0b0];
+  let k=0;
+  for(let i=0;i<N*3 && k<N;i++){
+    const a=Math.random()*6.28, r=Math.sqrt(Math.random())*48;
+    const x=Math.cos(a)*r, z=Math.sin(a)*r;
+    if(Math.hypot(x-POND.x,z-POND.z)<POND.r+1) continue;
+    if(pathDist(x,z)<1.6) continue;
+    const y=groundY(x,z);
+    _d.position.set(x,y+0.22,z);
+    _d.rotation.set(0,Math.random()*3.14,0);
+    _d.scale.setScalar(rnd(0.8,1.4));
+    _d.updateMatrix(); inst.setMatrixAt(k,_d.matrix);
+    inst.setColorAt(k,_c.setHex(pal[k%pal.length])); k++;
+  }
+  inst.count=k; inst.instanceColor.needsUpdate=true;
+  scene.add(inst);
+})();
+
+// ---- 灌木 ----
+(function bushes(){
+  const N=46;
+  const g=new THREE.IcosahedronGeometry(0.55,0);
+  const m=new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true});
+  const inst=new THREE.InstancedMesh(g,m,N);
+  let k=0;
+  for(let i=0;i<N*3 && k<N;i++){
+    const a=Math.random()*6.28, r=8+Math.sqrt(Math.random())*44;
+    const x=Math.cos(a)*r, z=Math.sin(a)*r;
+    if(Math.hypot(x-POND.x,z-POND.z)<POND.r+1.5) continue;
+    if(pathDist(x,z)<2.0) continue;
+    const y=groundY(x,z);
+    _d.position.set(x,y+0.32,z);
+    _d.rotation.set(0,Math.random()*3.14,0);
+    _d.scale.set(rnd(0.9,1.6),rnd(0.6,1.0),rnd(0.9,1.6));
+    _d.updateMatrix(); inst.setMatrixAt(k,_d.matrix);
+    _c.setHSL(0.28+Math.random()*0.05,0.45,0.22+Math.random()*0.12);
+    inst.setColorAt(k,_c); k++;
+  }
+  inst.count=k; inst.instanceColor.needsUpdate=true; inst.castShadow=true;
+  scene.add(inst);
+})();
+
+// ---- 池邊蘆葦 ----
+(function reeds(){
+  const N=70;
+  const g=new THREE.ConeGeometry(0.045,1.5,3,1,true);
+  const m=new THREE.MeshLambertMaterial({color:0x6f8f3f,side:THREE.DoubleSide});
+  const inst=new THREE.InstancedMesh(g,m,N);
+  for(let i=0;i<N;i++){
+    const a=Math.random()*6.28, rr=POND.r+rnd(0.2,1.6);
+    const x=POND.x+Math.cos(a)*rr, z=POND.z+Math.sin(a)*rr;
+    const y=groundY(x,z);
+    _d.position.set(x,y+0.6,z);
+    _d.rotation.set(rnd(-0.1,0.1),Math.random()*3.14,rnd(-0.1,0.1));
+    _d.scale.set(1,rnd(0.7,1.3),1);
+    _d.updateMatrix(); inst.setMatrixAt(i,_d.matrix);
+  }
+  scene.add(inst);
+})();
+
+// ---- 蘑菇 ----
+(function mushrooms(){
+  const stemM=new THREE.MeshLambertMaterial({color:0xf0e6d0});
+  const capM=new THREE.MeshLambertMaterial({color:0xd8553f});
+  for(let i=0;i<16;i++){
+    const a=Math.random()*6.28, r=10+Math.random()*38;
+    const x=Math.cos(a)*r, z=Math.sin(a)*r;
+    if(pathDist(x,z)<1.8) continue;
+    const y=groundY(x,z), s=rnd(0.7,1.3);
+    const g=new THREE.Group();
+    const st=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.05,0.22,6),stemM);
+    st.position.y=0.11; g.add(st);
+    const cap=new THREE.Mesh(new THREE.SphereGeometry(0.14,8,6,0,6.28,0,1.6),capM);
+    cap.position.y=0.22; cap.scale.y=0.8; g.add(cap);
+    g.position.set(x,y,z); g.scale.setScalar(s); scene.add(g);
+  }
+})();
+
+// ---- 圍欄（木屋周圍）----
+(function fence(){
+  const posts=[]; const rails=[];
+  const cx=-17, cz=13, R=7.2;
+  const seg=18;
+  for(let i=0;i<seg;i++){
+    const a=i/seg*6.28;
+    if(Math.abs(Math.sin(a))<0.12 && Math.cos(a)>0) continue;  // 留出入口
+    posts.push([cx+Math.cos(a)*R, cz+Math.sin(a)*R, a]);
+  }
+  const pGeo=new THREE.CylinderGeometry(0.07,0.08,1.0,6);
+  const pMat=new THREE.MeshLambertMaterial({color:0x8a6a44});
+  const pInst=new THREE.InstancedMesh(pGeo,pMat,posts.length);
+  posts.forEach((p,i)=>{
+    const y=groundY(p[0],p[1]);
+    _d.position.set(p[0],y+0.5,p[1]); _d.rotation.set(0,0,0); _d.scale.setScalar(1);
+    _d.updateMatrix(); pInst.setMatrixAt(i,_d.matrix);
+    obstacles.push({x:p[0],z:p[1],r:0.28});
+  });
+  scene.add(pInst);
+  const rGeo=new THREE.BoxGeometry(1,0.07,0.06);
+  const rInst=new THREE.InstancedMesh(rGeo,pMat,posts.length*2);
+  let k=0;
+  for(let i=0;i<posts.length-1;i++){
+    const a=posts[i], b=posts[i+1];
+    const mx=(a[0]+b[0])/2, mz=(a[1]+b[1])/2;
+    const len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    if(len>3) continue;
+    const rot=Math.atan2(b[1]-a[1],b[0]-a[0]);
+    const y=groundY(mx,mz);
+    [0.45,0.8].forEach((hh,j)=>{
+      _d.position.set(mx,y+hh,mz); _d.rotation.set(0,-rot,0);
+      _d.scale.set(len,1,1); _d.updateMatrix(); rInst.setMatrixAt(k++,_d.matrix);
+    });
+  }
+  rInst.count=k; scene.add(rInst);
+})();
+
+// ---- 水井 ----
+(function well(){
+  const x=-12, z=17, y=groundY(x,z);
+  const g=new THREE.Group();
+  const stone=new THREE.MeshLambertMaterial({color:0x9a9ea6,flatShading:true});
+  const ring=new THREE.Mesh(new THREE.CylinderGeometry(0.85,0.95,0.9,10),stone);
+  ring.position.y=0.45; ring.castShadow=true; g.add(ring);
+  const hole=new THREE.Mesh(new THREE.CircleGeometry(0.62,12),
+    new THREE.MeshBasicMaterial({color:0x14202a}));
+  hole.rotation.x=-Math.PI/2; hole.position.y=0.91; g.add(hole);
+  const wood=new THREE.MeshLambertMaterial({color:0x7a5530});
+  [-0.7,0.7].forEach(dx=>{
+    const p=new THREE.Mesh(new THREE.BoxGeometry(0.12,1.5,0.12),wood);
+    p.position.set(dx,1.65,0); g.add(p);
+  });
+  const beam=new THREE.Mesh(new THREE.BoxGeometry(1.7,0.12,0.12),wood);
+  beam.position.y=2.35; g.add(beam);
+  const roof=new THREE.Mesh(new THREE.ConeGeometry(1.15,0.6,4),
+    new THREE.MeshLambertMaterial({color:0x8b3a2e}));
+  roof.position.y=2.72; roof.rotation.y=Math.PI/4; g.add(roof);
+  const bucket=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.14,0.24,8),
+    new THREE.MeshLambertMaterial({color:0x6b4a28}));
+  bucket.position.set(0,1.55,0); g.add(bucket);
+  g.position.set(x,y,z); scene.add(g);
+  obstacles.push({x,z,r:1.05});
+})();
+
+// ---- 營火（含火光）----
+const campfire=(function(){
+  const x=4, z=16, y=groundY(x,z);
+  const g=new THREE.Group();
+  const stone=new THREE.MeshLambertMaterial({color:0x8f9299,flatShading:true});
+  for(let i=0;i<7;i++){
+    const a=i/7*6.28;
+    const s=new THREE.Mesh(new THREE.DodecahedronGeometry(0.17,0),stone);
+    s.position.set(Math.cos(a)*0.62,0.1,Math.sin(a)*0.62); g.add(s);
+  }
+  const logM=new THREE.MeshLambertMaterial({color:0x6b4626});
+  for(let i=0;i<3;i++){
+    const l=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,0.85,6),logM);
+    l.rotation.z=Math.PI/2; l.rotation.y=i/3*3.14; l.position.y=0.12; g.add(l);
+  }
+  const flame=new THREE.Mesh(new THREE.ConeGeometry(0.30,0.9,7),
+    new THREE.MeshBasicMaterial({color:0xffa53a,transparent:true,opacity:0.92}));
+  flame.position.y=0.55; g.add(flame);
+  const flame2=new THREE.Mesh(new THREE.ConeGeometry(0.16,0.55,6),
+    new THREE.MeshBasicMaterial({color:0xffe28a,transparent:true,opacity:0.95}));
+  flame2.position.y=0.42; g.add(flame2);
+  const light=new THREE.PointLight(0xff9a3c,1.1,13,2);
+  light.position.y=0.9; g.add(light);
+  g.position.set(x,y,z); scene.add(g);
+  obstacles.push({x,z,r:0.95});
+  return {flame,flame2,light,g};
+})();
+
+// ---- 池塘木碼頭 ----
+(function dock(){
+  const ang=-0.5;
+  const bx=POND.x+Math.cos(ang)*(POND.r-0.4), bz=POND.z+Math.sin(ang)*(POND.r-0.4);
+  const wood=new THREE.MeshLambertMaterial({color:0x8a6a44});
+  const g=new THREE.Group();
+  for(let i=0;i<7;i++){
+    const px=bx+Math.cos(ang)*i*0.55, pz=bz+Math.sin(ang)*i*0.55;
+    const plank=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.09,1.5),wood);
+    const py=Math.max(POND.water+0.30, groundY(px,pz)+0.10);
+    plank.position.set(px,py,pz); plank.rotation.y=-ang;
+    plank.castShadow=true; g.add(plank);
+    if(i%2===0){
+      [-0.62,0.62].forEach(off=>{
+        const post=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,1.4,6),wood);
+        post.position.set(px+Math.cos(ang+1.57)*off, POND.water-0.1, pz+Math.sin(ang+1.57)*off);
+        g.add(post);
+      });
+    }
+  }
+  scene.add(g);
+})();
+
+// ---- 石階（通往石塔台地）----
+(function stairs(){
+  const stone=new THREE.MeshLambertMaterial({color:0x9aa0a8,flatShading:true});
+  const x0=-14.5, z0=-12.5;
+  for(let i=0;i<6;i++){
+    const x=x0-i*0.85, z=z0-i*0.55;
+    const y=groundY(x,z);
+    const st=new THREE.Mesh(new THREE.BoxGeometry(1.7,0.22,0.75),stone);
+    st.position.set(x,y+0.11,z); st.rotation.y=0.58; st.receiveShadow=true;
+    scene.add(st);
+  }
+})();
+
+// ---- 鳥居 ----
+function torii(x,z,rot,scale){
+  const g=new THREE.Group();
+  const red=new THREE.MeshLambertMaterial({color:0xc0392b});
+  const dark=new THREE.MeshLambertMaterial({color:0x2f2a28});
+  const y=groundY(x,z);
+  [-1.35,1.35].forEach(dx=>{
+    const p=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.19,3.2,8),red);
+    p.position.set(dx,1.6,0); p.castShadow=true; g.add(p);
+  });
+  const top=new THREE.Mesh(new THREE.BoxGeometry(3.9,0.26,0.34),red);
+  top.position.y=3.28; top.castShadow=true; g.add(top);
+  const top2=new THREE.Mesh(new THREE.BoxGeometry(4.3,0.16,0.42),dark);
+  top2.position.y=3.48; g.add(top2);
+  const mid=new THREE.Mesh(new THREE.BoxGeometry(3.1,0.18,0.22),red);
+  mid.position.y=2.55; g.add(mid);
+  g.position.set(x,y,z); g.rotation.y=rot||0; g.scale.setScalar(scale||1);
+  scene.add(g);
+  obstacles.push({x:x-1.35*Math.cos(rot||0), z:z+1.35*Math.sin(rot||0), r:0.35});
+  obstacles.push({x:x+1.35*Math.cos(rot||0), z:z-1.35*Math.sin(rot||0), r:0.35});
+}
+torii(13,20,0.6,1.0);
+torii(-4,-16,-0.4,1.0);
+
+// ---- 石燈籠 ----
+function lantern(x,z){
+  const g=new THREE.Group();
+  const st=new THREE.MeshLambertMaterial({color:0xa8adb4,flatShading:true});
+  const base=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.42,0.28,8),st);
+  base.position.y=0.14; g.add(base);
+  const shaft=new THREE.Mesh(new THREE.CylinderGeometry(0.13,0.16,0.9,8),st);
+  shaft.position.y=0.72; g.add(shaft);
+  const box=new THREE.Mesh(new THREE.BoxGeometry(0.52,0.42,0.52),st);
+  box.position.y=1.38; g.add(box);
+  const glow=new THREE.Mesh(new THREE.BoxGeometry(0.30,0.26,0.30),
+    new THREE.MeshBasicMaterial({color:0xffe6a8}));
+  glow.position.y=1.38; g.add(glow);
+  const roof=new THREE.Mesh(new THREE.ConeGeometry(0.5,0.34,4),st);
+  roof.position.y=1.74; roof.rotation.y=Math.PI/4; g.add(roof);
+  g.position.set(x,groundY(x,z),z); scene.add(g);
+  obstacles.push({x,z,r:0.42});
+}
+lantern(11,15); lantern(19,20); lantern(-9,-13); lantern(-15,9);
+
+// ---- 遠山 ----
+(function mountains(){
+  const mat=new THREE.MeshLambertMaterial({color:0x7d92a8,flatShading:true});
+  for(let i=0;i<14;i++){
+    const a=i/14*6.28+rnd(-0.1,0.1);
+    const r=rnd(78,100);
+    const h=rnd(14,30);
+    const m=new THREE.Mesh(new THREE.ConeGeometry(rnd(10,18),h,6),mat);
+    m.position.set(Math.cos(a)*r,h/2-3,Math.sin(a)*r);
+    m.rotation.y=Math.random()*3.14;
+    scene.add(m);
+  }
+})();
+
+// ---- 雲 ----
+const clouds=(function(){
+  const cv=document.createElement('canvas'); cv.width=cv.height=128;
+  const q=cv.getContext('2d');
+  const gr=q.createRadialGradient(64,64,4,64,64,62);
+  gr.addColorStop(0,'rgba(255,255,255,0.95)');
+  gr.addColorStop(0.55,'rgba(255,255,255,0.55)');
+  gr.addColorStop(1,'rgba(255,255,255,0)');
+  q.fillStyle=gr; q.fillRect(0,0,128,128);
+  const tex=new THREE.CanvasTexture(cv);
+  const mat=new THREE.SpriteMaterial({map:tex,transparent:true,opacity:0.85,depthWrite:false});
+  const arr=[];
+  for(let i=0;i<9;i++){
+    const s=new THREE.Sprite(mat.clone());
+    const a=Math.random()*6.28, r=rnd(25,70);
+    s.position.set(Math.cos(a)*r, rnd(20,32), Math.sin(a)*r);
+    s.scale.set(rnd(14,26),rnd(6,11),1);
+    s.material.opacity=rnd(0.45,0.8);
+    scene.add(s); arr.push(s);
+  }
+  return arr;
+})();
+
+// ---- 蝴蝶 ----
+const butterflies=(function(){
+  const arr=[];
+  const wingM=new THREE.MeshBasicMaterial({color:0xffd0e8,side:THREE.DoubleSide});
+  const wingM2=new THREE.MeshBasicMaterial({color:0xfff0a0,side:THREE.DoubleSide});
+  for(let i=0;i<14;i++){
+    const g=new THREE.Group();
+    const w1=new THREE.Mesh(new THREE.CircleGeometry(0.11,6), i%2?wingM:wingM2);
+    w1.position.x=0.08; g.add(w1);
+    const w2=w1.clone(); w2.position.x=-0.08; g.add(w2);
+    g.position.set(rnd(-30,30), rnd(1,2), rnd(-30,30));
+    g.userData={ph:Math.random()*6.28, sp:rnd(0.6,1.4), r:rnd(3,8),
+                cx:g.position.x, cz:g.position.z, w1, w2};
+    scene.add(g); arr.push(g);
+  }
+  return arr;
+})();
+
+// ---- 螢火蟲 ----
+const fireflies=(function(){
+  const arr=[];
+  const mat=new THREE.SpriteMaterial({color:0xfff2a0,transparent:true,opacity:0.9,depthWrite:false});
+  const cv=document.createElement('canvas'); cv.width=cv.height=32;
+  const q=cv.getContext('2d');
+  const gr=q.createRadialGradient(16,16,1,16,16,15);
+  gr.addColorStop(0,'rgba(255,255,210,1)'); gr.addColorStop(1,'rgba(255,255,120,0)');
+  q.fillStyle=gr; q.fillRect(0,0,32,32);
+  const tex=new THREE.CanvasTexture(cv);
+  for(let i=0;i<26;i++){
+    const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,
+      opacity:0.9,depthWrite:false,blending:THREE.AdditiveBlending}));
+    const a=Math.random()*6.28, r=rnd(6,40);
+    s.position.set(Math.cos(a)*r, groundY(Math.cos(a)*r,Math.sin(a)*r)+rnd(0.5,1.8), Math.sin(a)*r);
+    s.scale.setScalar(rnd(0.18,0.34));
+    s.userData={ph:Math.random()*6.28, base:s.position.clone()};
+    scene.add(s); arr.push(s);
+  }
+  return arr;
+})();
 
 // 稻草人假人（攻擊目標）
 const dummies=[];
@@ -6965,6 +7350,32 @@ function tick(){
       s.position.y=POND.water+0.03+Math.sin(tt*0.9+s.userData.ph)*0.01;
     });
   }
+  // 場景動態：營火、雲、蝴蝶、螢火蟲
+  const _now=performance.now()*0.001;
+  if(campfire){
+    const f=0.88+Math.sin(_now*11)*0.12+Math.sin(_now*23.7)*0.05;
+    campfire.flame.scale.set(1,f,1);
+    campfire.flame2.scale.set(1,0.9+Math.sin(_now*17)*0.14,1);
+    campfire.light.intensity=0.95+Math.sin(_now*13)*0.22+Math.sin(_now*29)*0.08;
+    campfire.flame.rotation.y=_now*2.2;
+  }
+  clouds.forEach(c=>{ c.position.x+=dt*0.35; if(c.position.x>85) c.position.x=-85; });
+  butterflies.forEach(b=>{
+    const u=b.userData; u.ph+=dt*u.sp;
+    b.position.x=u.cx+Math.cos(u.ph)*u.r;
+    b.position.z=u.cz+Math.sin(u.ph*0.8)*u.r;
+    b.position.y=groundY(b.position.x,b.position.z)+1.1+Math.sin(u.ph*2.3)*0.35;
+    u.w1.rotation.y=Math.sin(u.ph*14)*0.9;
+    u.w2.rotation.y=-Math.sin(u.ph*14)*0.9;
+    b.rotation.y=-u.ph;
+  });
+  fireflies.forEach(s=>{
+    const u=s.userData; u.ph+=dt*0.9;
+    s.position.set(u.base.x+Math.sin(u.ph*0.7)*0.9,
+                   u.base.y+Math.sin(u.ph*1.3)*0.35,
+                   u.base.z+Math.cos(u.ph*0.6)*0.9);
+    s.material.opacity=0.30+0.55*(0.5+0.5*Math.sin(u.ph*2.2));
+  });
   updateShots(dt);
   updateDrops(dt);
   updateDmg(dt);
