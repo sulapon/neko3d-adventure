@@ -18,6 +18,17 @@
     background:rgba(8,16,24,.52);border:1px solid #ffffff2e;z-index:45;
     backdrop-filter:blur(2px);pointer-events:auto;cursor:zoom-in;
     box-shadow:0 2px 10px #0006}
+  #bossBar{position:fixed;left:50%;top:8px;transform:translateX(-50%);width:min(62vw,420px);
+    z-index:46;display:none;flex-direction:column;align-items:center;gap:3px;pointer-events:none}
+  #bossBar.on{display:flex}
+  #bossName{font-size:12px;letter-spacing:2px;color:#ffb4a0;text-shadow:0 1px 4px #000}
+  #bossWrap{width:100%;height:11px;border-radius:6px;background:rgba(20,8,8,.72);
+    border:1px solid #ff6b4a66;overflow:hidden;box-shadow:0 2px 8px #0007}
+  #bossFill{height:100%;width:100%;border-radius:5px;
+    background:linear-gradient(90deg,#ff3b30,#ff8a00);transition:width .12s linear}
+  .cdwrap{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none}
+  .cdwrap>i{position:absolute;left:0;bottom:0;width:100%;height:0%;
+    background:rgba(0,0,0,.52);transition:height .06s linear}
   #dirHint{position:fixed;left:50%;bottom:112px;transform:translateX(-50%);z-index:44;
     display:none;flex-direction:column;align-items:center;gap:2px;pointer-events:none;
     filter:drop-shadow(0 2px 6px #000a)}
@@ -182,6 +193,7 @@
   <div id="expwrap"><i id="expbar"></i></div>
 </div>
 <canvas id="mm" width="240" height="240"></canvas>
+<div id="bossBar"><div id="bossName">BOSS</div><div id="bossWrap"><div id="bossFill"></div></div></div>
 <div id="dirHint"><div id="dirArrow">▲</div><div id="dirTxt">最近怪物</div></div>
 <div id="mmBig"><canvas id="mmBigCv" width="720" height="720"></canvas><div id="mmBigTip">點畫面任何位置關閉</div></div>
 <div id="topbar"><div class="tbtn" id="shopBtn">🛒</div><div class="tbtn" id="pause">⏸</div><div class="tbtn" id="mus">🎵</div><div class="tbtn" id="snd">🔊</div><div class="tbtn" id="fs">全屏</div></div>
@@ -218,8 +230,8 @@
 </div>
 <div id="pad"><div id="stick"></div></div>
 <div id="extra">
-  <div class="btn" id="roll">🌀</div>
-  <div class="btn" id="heavy">⚡</div>
+  <div class="btn" id="roll">🌀<div class="cdwrap"><i></i></div></div>
+  <div class="btn" id="heavy">⚡<div class="cdwrap"><i></i></div></div>
 </div>
 <div id="btns">
   <div class="btn" id="run">跑</div>
@@ -6302,6 +6314,16 @@ let loadedHp=100;
   G.saveKey=SAVE_KEY;
 })();
 
+let LOADP=8;
+function loadStep(pct,label){
+  LOADP=Math.max(LOADP,pct);
+  try{
+    if(bar) bar.style.width=Math.min(100,LOADP)+'%';
+    const ld=document.getElementById('loading');
+    if(ld && label) ld.firstElementChild.textContent=label;
+  }catch(e){}
+}
+loadStep(8,'載入貓耳少女…');
 function b64ToBuf(id){
   const bin=atob(document.getElementById(id).textContent.trim());
   const bytes=new Uint8Array(bin.length);
@@ -6536,6 +6558,7 @@ function clearMonsters(){
   monsters.length=0;
 }
 function startWave(n){
+  try{ if(typeof saveProgress==='function') saveProgress(); }catch(e){}   // 每波自動存檔
   WAVE.n=n; WAVE.boss=(n%5===0); WAVE.t=0; WAVE.started=true;
   clearMonsters();
   const count=Math.min(7, 2+Math.floor((n-1)/2));
@@ -6597,6 +6620,7 @@ const hpBar=document.getElementById('hpbar'), hurtEl=document.getElementById('hu
 let hurtT=0, toastT=0;
 let lastHurt=-99;
 function damagePlayer(v,from){
+  try{ if(vibOn && navigator.vibrate) navigator.vibrate(45); }catch(e){}
   const now=performance.now();
   if(rolling){ G.rollDodge=(G.rollDodge||0)+1; return; }   // 翻滾無敵
   if(now-lastHurt<750) return;      // 無敵時間：三隻骷髏同時打不會瞬間秒殺
@@ -6630,7 +6654,7 @@ function loadExtraMon(id, setTpl, setClips, tag){
   new THREE.GLTFLoader().parse(b64ToBuf(id),'',function(gltf){
     setTpl(gltf.scene); setClips(gltf.animations||[]);
     G[tag]= (gltf.animations||[]).map(c=>c.name+':'+c.duration.toFixed(2));
-    tplPending--; maybeStart();
+    tplPending--; loadStep(LOADP+6,'載入怪物模型…'); maybeStart();
   },function(e){ G[tag+'_err']=String(e); tplPending--; maybeStart(); });
 }
 function maybeStart(){
@@ -6664,6 +6688,7 @@ let bottleProto=null;
     const wrap=new THREE.Group(); wrap.add(inner);
     bottleProto=wrap;
     G.bottleTpl='ok';
+    loadStep(LOADP+4,'載入可樂瓶…');
   },function(e){ G.bottleTpl='err:'+e; });
 })();
 
@@ -6675,6 +6700,7 @@ let bottleProto=null;
     skelClipList=gltf.animations||[];
     G.skelClips=skelClipList.map(c=>c.name+':'+c.duration.toFixed(2));
     skelReady=true;
+    loadStep(LOADP+12,'載入骷髏怪…');
     maybeStart();
   },function(e){ G.skelError=String(e); });
 })();
@@ -7173,6 +7199,32 @@ function throwCola(mul, heavy){
               pierce:heavy?0:pierceN(), hitSet:[]});
   sfx('swing');
 }
+// ---------- 可樂噴濺粒子 ----------
+const sprays=[];
+const sprayGeo=new THREE.SphereGeometry(0.055,6,5);
+const sprayMats=[new THREE.MeshBasicMaterial({color:0x3d1a0b}),
+                 new THREE.MeshBasicMaterial({color:0x7a2a12}),
+                 new THREE.MeshBasicMaterial({color:0xc8102e})];
+function sprayCola(x,y,z,n){
+  for(let i=0;i<n;i++){
+    const m=new THREE.Mesh(sprayGeo, sprayMats[i%3]);
+    m.position.set(x+rnd(-0.25,0.25), y+rnd(-0.2,0.2), z+rnd(-0.25,0.25));
+    const s=rnd(0.7,1.5); m.scale.setScalar(s);
+    scene.add(m);
+    const a=Math.random()*6.2832, sp=rnd(2.2,5.4);
+    sprays.push({m, vx:Math.cos(a)*sp, vz:Math.sin(a)*sp, vy:rnd(2.6,5.2), t:0, life:rnd(0.55,0.95)});
+  }
+}
+function updateSprays(dt){
+  for(let i=sprays.length-1;i>=0;i--){
+    const s=sprays[i]; s.t+=dt;
+    s.vy-=13*dt;
+    s.m.position.x+=s.vx*dt; s.m.position.z+=s.vz*dt; s.m.position.y+=s.vy*dt;
+    if(s.m.position.y<groundY(s.m.position.x,s.m.position.z)+0.05){ s.vy*=-0.32; s.vx*=0.6; s.vz*=0.6; }
+    if(s.t>s.life){ scene.remove(s.m); sprays.splice(i,1); }
+  }
+}
+
 // ---------- 小地圖 ----------
 const mmEl=document.getElementById('mm');
 const mmCtx=mmEl?mmEl.getContext('2d'):null;
@@ -7224,9 +7276,11 @@ function drawMap(ctx, W, H, range, rot){
     if(m.affix==='armor') col='#9aa5b1';
     if(m.affix==='fast') col='#ffe066';
     const r=(m.boss?7:(m.kind==='giant'?6:4.4))*dr;
+    if(m.boss){ ctx.globalAlpha=0.55+0.45*Math.abs(Math.sin(performance.now()*0.005)); }
     ctx.beginPath(); ctx.arc(x, z, r, 0, 6.2832);
     ctx.fillStyle=col; ctx.fill();
     ctx.lineWidth=1.6; ctx.strokeStyle='rgba(0,0,0,0.55)'; ctx.stroke();
+    if(m.boss) ctx.globalAlpha=1;
   });
   // 掉落物
   drops.forEach(dp=>{
@@ -7437,6 +7491,8 @@ function updateColas(dt){
               dealDamage(o, c.mul, 1.3, cx, cz);
           });
           sfx('boom'); addShake(0.28);
+          sprayCola(cx, cy, cz, 18);
+          try{ if(navigator.vibrate) navigator.vibrate(30); }catch(e){}
           for(let k=0;k<10;k++) dmgAt(new THREE.Vector3(cx+rnd(-0.6,0.6),cy+rnd(-0.4,0.6),cz+rnd(-0.6,0.6)),'💥','#ff9a3c',20);
         }else{
           dealDamage(m, c.mul, curKb, cx, cz);
@@ -7535,6 +7591,12 @@ const clock=new THREE.Clock();
 let paused=false;
 let lastAtkAt=performance.now()*0.001;   // 最後一次攻擊時間（沒打怪提示用）
 const dirHintEl=document.getElementById('dirHint');
+const bossBarEl=document.getElementById('bossBar');
+const bossFillEl=document.getElementById('bossFill');
+const bossNameEl=document.getElementById('bossName');
+const rollCdEl=document.querySelector('#roll .cdwrap>i');
+const heavyCdEl=document.querySelector('#heavy .cdwrap>i');
+let vibOn=true;
 const dirArrowEl=document.getElementById('dirArrow');
 const dirTxtEl=document.getElementById('dirTxt');
 const pauseBtn=document.getElementById('pause'), pauseOv=document.getElementById('pauseOv');
@@ -7902,6 +7964,20 @@ function tick(){
                    u.base.z+Math.cos(u.ph*0.6)*0.9);
     s.material.opacity=0.30+0.55*(0.5+0.5*Math.sin(u.ph*2.2));
   });
+  // BOSS 血條
+  if(bossBarEl){
+    let boss=null;
+    monsters.forEach(m=>{ if(m.boss && m.state!=='dead') boss=m; });
+    if(boss){
+      bossBarEl.classList.add('on');
+      bossFillEl.style.width=Math.max(0,Math.min(100,(boss.hp/boss.maxHp)*100)).toFixed(1)+'%';
+      bossNameEl.textContent='第 '+WAVE.n+' 波 BOSS　'+Math.ceil(boss.hp)+' / '+Math.ceil(boss.maxHp)
+        +(boss.phase2?'　【狂暴】':'');
+    }else bossBarEl.classList.remove('on');
+  }
+  // 冷卻遮罩
+  if(rollCdEl) rollCdEl.style.height=(Math.max(0,rollCd)/0.42*100).toFixed(0)+'%';
+  if(heavyCdEl) heavyCdEl.style.height=(Math.max(0,heavyLock)/1.15*100).toFixed(0)+'%';
   // 沒打怪一段時間 → 提示最近怪物方向
   if(dirHintEl){
     const nowS=performance.now()*0.001;
@@ -7927,6 +8003,7 @@ function tick(){
   if(mmAcc>0.08){ mmAcc=0; drawMinimap(); if(mmBigOpen) drawBigMap(); }
   updateColas(dt);
   updateBottles(dt);
+  updateSprays(dt);
   updateBolts(dt);
   updateShots(dt);
   updateDrops(dt);
