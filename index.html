@@ -7469,7 +7469,7 @@ function throwCola(mul, heavy){
   const sx=px+Math.sin(ang)*0.5, sz=pz+Math.cos(ang)*0.5;
   const mesh=heavy?makeBottleMesh():makeColaMesh();   // 大罐＝原本 3D 瓶模型
   mesh.position.set(sx, py+1.15, sz);
-  mesh.scale.setScalar(heavy?2.81:1.0);   // 大罐＝普通瓶 2 倍大（GLB 原尺寸 0.36 高，普通瓶 0.506 高 → 2×0.506/0.36≈2.81）
+  mesh.scale.setScalar(heavy?5.62:1.0);   // 大罐＝普通瓶 4 倍大（GLB 原尺寸 0.36 高，普通瓶 0.506 高 → 4×0.506/0.36≈5.62）
   scene.add(mesh);
   const speed=heavy?17:16.5;
   colas.push({mesh, mul:mul||1, heavy:!!heavy, t:0,
