@@ -5137,7 +5137,7 @@ scene.fog=new THREE.Fog(0x8fc3e8,26,68);
 
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
 const isTouch = matchMedia('(pointer:coarse)').matches;
-renderer.setPixelRatio(Math.min(devicePixelRatio||1, isTouch?1.8:2));
+renderer.setPixelRatio(Math.min(devicePixelRatio||1, isTouch?1.5:2));   // P2：手機降 DPR 省填充率
 renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -6679,7 +6679,12 @@ function mkPV(canvasId, viewId){
   const P={renderer:r, scene:sc, cam:cam, obj:holder, mixer:null, rot:0, tilt:0, zoom:1,
            fitD:3, dragging:false, bh:1.6, bw:0.6, viewId:viewId};
   P.setObj=function(obj2, clips2, idleRe){
-    while(P.obj.children.length) P.obj.remove(P.obj.children[0]);
+    while(P.obj.children.length){
+      const old=P.obj.children[0];
+      P.obj.remove(old);
+      try{ if(P.mixer){ P.mixer.stopAllAction(); P.mixer.uncacheRoot(old); } }catch(e){}
+      回收(old);                 // P0：圖鑑／素質面板換模型前釋放舊資源
+    }
     const bb2=new THREE.Box3().setFromObject(obj2);
     obj2.position.x-=(bb2.max.x+bb2.min.x)/2;
     obj2.position.z-=(bb2.max.z+bb2.min.z)/2;
@@ -7279,8 +7284,53 @@ function spawnMonster(opts){
   mPlay(m,'Walk',0);
   return m;
 }
+// ---------- 資源回收（P0：清場／死亡時釋放 GPU 資源，共用資產不動） ----------
+const 共用={geo:new Set(), mat:new Set(), tex:new Set(), skel:new Set()};
+function 登記共用(root){
+  if(!root) return;
+  root.traverse(o=>{
+    if(o.geometry) 共用.geo.add(o.geometry);
+    const ms=Array.isArray(o.material)?o.material:[o.material];
+    ms.forEach(m=>{ if(!m) return; 共用.mat.add(m); if(m.map) 共用.tex.add(m.map); });
+    if(o.isSkinnedMesh && o.skeleton) 共用.skel.add(o.skeleton);
+  });
+}
+function 登記共用貼圖(){   // 全域共用貼圖（貼地影子、光暈）不可被回收
+  try{ if(typeof blobTex!=='undefined' && blobTex) 共用.tex.add(blobTex); }catch(e){}
+  try{ if(typeof glowTex==='function'){ const g=glowTex(); if(g) 共用.tex.add(g); } }catch(e){}
+  try{ if(_cGlowMat&&_cGlowMat.map) 共用.tex.add(_cGlowMat.map); }catch(e){}
+}
+function 回收(root){
+  if(!root) return;
+  root.traverse(o=>{
+    if(o.geometry && !共用.geo.has(o.geometry)){ try{ o.geometry.dispose(); }catch(e){} }
+    const ms=Array.isArray(o.material)?o.material:[o.material];
+    ms.forEach(m=>{ if(!m || 共用.mat.has(m)) return;
+      if(m.map && !共用.tex.has(m.map)){ try{ m.map.dispose(); }catch(e){} }
+      try{ m.dispose(); }catch(e){} });
+    // 骨骼矩陣貼圖（每隻怪一份 DataTexture，不 dispose 就是每隻漏一張）
+    if(o.isSkinnedMesh && o.skeleton && !共用.skel.has(o.skeleton)){
+      try{ o.skeleton.dispose(); }catch(e){}
+    }
+  });
+  if(root.parent) root.parent.remove(root);
+}
+function 釋放血條(m){
+  try{
+    const b=m.bar;
+    if(!b) return;
+    if(b.parent) b.parent.remove(b);
+    const u=b.userData||{};
+    if(u.tex && !共用.tex.has(u.tex)) u.tex.dispose();
+    if(b.material && !共用.mat.has(b.material)) b.material.dispose();
+  }catch(e){}
+}
 function clearMonsters(){
-  monsters.forEach(m=>{ scene.remove(m.root); });
+  monsters.forEach(m=>{
+    try{ if(m.mixer){ m.mixer.stopAllAction(); if(m.inner) m.mixer.uncacheRoot(m.inner); } }catch(e){}
+    釋放血條(m);
+    回收(m.root);
+  });
   monsters.length=0;
 }
 function startWave(n){
@@ -7439,13 +7489,13 @@ function loadExtraMon(id, setTpl, setClips, tag){
   const raw=el?el.textContent.trim():'';
   if(!raw || /^__.*__$/.test(raw)){ tplPending--; maybeStart(); return; }   // 未填的佔位符
   new THREE.GLTFLoader().parse(b64ToBuf(id),'',function(gltf){
-    setTpl(gltf.scene); setClips(gltf.animations||[]);
+    setTpl(gltf.scene); setClips(gltf.animations||[]); 登記共用(gltf.scene);
     G[tag]= (gltf.animations||[]).map(c=>c.name+':'+c.duration.toFixed(2));
     tplPending--; loadStep(LOADP+6,'載入怪物模型…'); maybeStart();
   },function(e){ G[tag+'_err']=String(e); tplPending--; maybeStart(); });
 }
 function maybeStart(){
-  if(skelReady && tplPending<=0 && !G.startedOnce){ G.startedOnce=true; restoreFarm(); if(FARM.on&&FARM.mode==='repeat') WAVE.n=FARM.wave; startWave(WAVE.n); }
+  if(skelReady && tplPending<=0 && !G.startedOnce){ G.startedOnce=true; 登記共用貼圖(); restoreFarm(); if(FARM.on&&FARM.mode==='repeat') WAVE.n=FARM.wave; startWave(WAVE.n); }
 }
 setTimeout(()=>{ if(!G.startedOnce){ tplPending=0; maybeStart(); } },9000);   // 保險：9 秒還沒好就直接開
 function b64ToBuf(id){
@@ -7473,7 +7523,7 @@ let bottleProto=null;
     const c2=bb2.getCenter(new THREE.Vector3());
     inner.position.sub(c2);                       // 以中心為原點
     const wrap=new THREE.Group(); wrap.add(inner);
-    bottleProto=wrap;
+    bottleProto=wrap; 登記共用(wrap);
     G.bottleTpl='ok';
     loadStep(LOADP+4,'載入可樂瓶…');
   },function(e){ G.bottleTpl='err:'+e; });
@@ -7483,7 +7533,7 @@ let bottleProto=null;
   const el=document.getElementById('skel');
   if(!el||!el.textContent.trim()||el.textContent.trim().indexOf('SKEL')===0) return;
   new THREE.GLTFLoader().parse(b64ToBuf('skel'),'',function(gltf){
-    skelTpl=gltf.scene;
+    skelTpl=gltf.scene; 登記共用(skelTpl);
     skelClipList=gltf.animations||[];
     G.skelClips=skelClipList.map(c=>c.name+':'+c.duration.toFixed(2));
     skelReady=true;
@@ -7533,6 +7583,8 @@ loader.parse(b64ToArrayBuffer(document.getElementById('glb').textContent.trim())
   playerBar.position.y=1.875+0.30;
   player.add(playerBar);
   G.scene=scene; G.player=player; G.model=model;
+  G.renderer=renderer;                       // 量測用：renderer.info（記憶體/呼叫數）
+  G.monN=()=>monsters.length; G.dropN=()=>drops.length;
   G.measure=function(){
     const box=new THREE.Box3();
     let sk=null;
@@ -7982,23 +8034,27 @@ function colaAssets(){
     metal:new THREE.MeshPhongMaterial({color:0xd8dde2,shininess:120,specular:0xffffff})
   };
 }
+// 投擲物幾何／材質全部共用，每次投擲零新建（P0-2）
+let _cBand=null,_cBand2=null,_cBand2Mat=null,_cTop=null,_cBot=null,_cGlowMat=null,_bGlowMat=null;
+function colaShared(){
+  if(_cBand) return;
+  _cBand=new THREE.CylinderGeometry(0.159,0.159,0.13,14,1,true);
+  _cBand2=new THREE.CylinderGeometry(0.159,0.159,0.045,14,1,true);
+  _cBand2Mat=new THREE.MeshPhongMaterial({color:0xf2f2f2,shininess:60});
+  _cTop=new THREE.CylinderGeometry(0.145,0.155,0.03,14);
+  _cBot=new THREE.CylinderGeometry(0.155,0.145,0.03,14);
+  _cGlowMat=new THREE.SpriteMaterial({map:glowTex(),color:0xff6a6a,transparent:true,opacity:0.55,depthWrite:false,blending:THREE.AdditiveBlending});
+  _bGlowMat=new THREE.SpriteMaterial({map:glowTex(),color:0xff8a8a,transparent:true,opacity:0.42,depthWrite:false,blending:THREE.AdditiveBlending});
+}
 function makeColaMesh(){
-  colaAssets();
+  colaAssets(); colaShared();
   const g=new THREE.Group();
-  const body=new THREE.Mesh(colaGeo,colaMats.body); g.add(body);
-  const band=new THREE.Mesh(new THREE.CylinderGeometry(0.159,0.159,0.13,14,1,true),colaMats.band);
-  band.position.y=0.018; g.add(band);
-  const band2=new THREE.Mesh(new THREE.CylinderGeometry(0.159,0.159,0.045,14,1,true),
-    new THREE.MeshPhongMaterial({color:0xf2f2f2,shininess:60}));
-  band2.position.y=-0.12; g.add(band2);
-  const top=new THREE.Mesh(new THREE.CylinderGeometry(0.145,0.155,0.03,14),colaMats.metal);
-  top.position.y=0.238; g.add(top);
-  const bot=new THREE.Mesh(new THREE.CylinderGeometry(0.155,0.145,0.03,14),colaMats.metal);
-  bot.position.y=-0.238; g.add(bot);
-  // 微光暈，讓投擲物在小螢幕也看得見
-  const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex(),color:0xff6a6a,
-    transparent:true,opacity:0.55,depthWrite:false,blending:THREE.AdditiveBlending}));
-  glow.scale.setScalar(1.15); g.add(glow);
+  g.add(new THREE.Mesh(colaGeo,colaMats.body));
+  const band=new THREE.Mesh(_cBand,colaMats.band); band.position.y=0.018; g.add(band);
+  const band2=new THREE.Mesh(_cBand2,_cBand2Mat); band2.position.y=-0.12; g.add(band2);
+  const top=new THREE.Mesh(_cTop,colaMats.metal); top.position.y=0.238; g.add(top);
+  const bot=new THREE.Mesh(_cBot,colaMats.metal); bot.position.y=-0.238; g.add(bot);
+  const glow=new THREE.Sprite(_cGlowMat); glow.scale.setScalar(1.15); g.add(glow);
   return g;
 }
 function throwCola(mul, heavy){
@@ -8208,8 +8264,8 @@ function bottleAssets(){
 function makeBottleMesh(){
   if(bottleProto){                     // 有 3D 模型就用真的瓶子
     const g=bottleProto.clone(true);
-    const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex(),color:0xff8a8a,
-      transparent:true,opacity:0.42,depthWrite:false,blending:THREE.AdditiveBlending}));
+    colaShared();
+    const glow=new THREE.Sprite(_bGlowMat);
     glow.scale.setScalar(0.55); g.add(glow);
     return g;
   }
@@ -8452,6 +8508,7 @@ function setPause(v){
   if(paused) stopMusic(0.3);
   else if(!musicMuted) startMusic();
   if(!paused) clock.getDelta();      // 丟掉暫停期間累積的時間
+  G._pz=false;                       // 解除暫停 → 下一幀補畫
   G.paused=paused;
 }
 pauseBtn.addEventListener('click',()=>setPause(!paused));
@@ -8467,11 +8524,13 @@ function lerpAngle(a,b,t){
   return a+d*t;
 }
 
+const DBG=/[?&#]debug/.test(location.href);   // 效能：診斷 API 只在 ?debug=1 時建立
 function tick(){
   requestAnimationFrame(tick);
   const dtRaw=Math.min(clock.getDelta(),.1);
   const dt=dtRaw*autoSpd;   // 遊戲整體速度倍率（×1／×2／×3，怪物與玩家同步加快）
-  if(paused || G.gated){ renderer.render(scene,camera);
+  if(paused || G.gated){
+    if(!G._pz){ renderer.render(scene,camera); G._pz=true; }   // P1-05：暫停時只補畫一次
     if(G.statsOpen||G.monOpen){ try{ renderPreview(Math.min(clock.getDelta(),0.05)); }catch(e){} }
     return; }   // 暫停 / 未全屏橫屏 → 凍結
   if(hitStop>0){ hitStop-=dt; renderer.render(scene,camera); return; }   // 命中停頓
@@ -8554,6 +8613,7 @@ function tick(){
   G.heavyOn=heavyOn; G.mul=curAtkMul;
   player.position.y=groundY(player.position.x,player.position.z);   // 貼地形高度
   G.speed=speed; G.pos={x:+player.position.x.toFixed(2),y:+player.position.y.toFixed(2),z:+player.position.z.toFixed(2)};
+  if(DBG){
   // 診斷：離最近障礙物還剩多少空隙（負值＝穿模）
   let gap=1e9;
   for(const o of obstacles){
@@ -8645,7 +8705,31 @@ function tick(){
   G.aimRange=()=>+(12.0*rangeMul()).toFixed(1);
   G.colaHits=()=>colas.map(c=>c.hitSet.length);
   G.spawn=(kind)=>spawnMonster({kind:kind});      // 驗證用：直接生一隻指定怪
+  // 效能量測用鉤子（不改變遊戲行為）
+  G.startWave=(n)=>{ startWave(n); return WAVE.n; };
+  G.clearMonsters=()=>{ clearMonsters(); return monsters.length; };
+  G.pause=(v)=>{ setPause(!!v); return paused; };
+  G.openMon=()=>{ openMon(); return G.monOpen; };
+  // 效能量測：手動驅動一幀（headless 分頁 hidden 時 rAF 不跑）+ 場景資源盤點
+  G.renderOnce=()=>{ renderer.render(scene,camera);
+    const i=renderer.info.memory; return {geo:i.geometries, tex:i.textures, calls:renderer.info.render.calls, tris:renderer.info.render.triangles}; };
+  G.sceneStats=()=>{ let n=0; const g=new Set(), m=new Set(), t=new Set();
+    scene.traverse(o=>{ n++; if(o.geometry) g.add(o.geometry.uuid);
+      const arr=Array.isArray(o.material)?o.material:[o.material];
+      arr.forEach(mm=>{ if(mm){ m.add(mm.uuid); if(mm.map) t.add(mm.map.uuid); } }); });
+    return {nodes:n, geo:g.size, mat:m.size, tex:t.size, children:scene.children.length,
+            heapMB: performance.memory? Math.round(performance.memory.usedJSHeapSize/1048576):-1}; };
+  G.closeMon=()=>{ closeMon(); return G.monOpen; };
   G.mons=()=>monsters;                            // 驗證用：取怪物陣列
+  G.sharedDbg=()=>({tex:共用.tex.size, mat:共用.mat.size, geo:共用.geo.size,
+    barShared: monsters[0]&&monsters[0].bar? 共用.tex.has(monsters[0].bar.userData.tex):null,
+    barMatShared: monsters[0]&&monsters[0].bar? 共用.mat.has(monsters[0].bar.material):null});
+  G.texDbg=()=>{ const m=monsters[0]; if(!m) return null; const out=[];
+    m.root.traverse(o=>{ const ms=Array.isArray(o.material)?o.material:[o.material];
+      ms.forEach(mm=>{ if(!mm) return;
+        out.push({type:o.type, mat:mm.type, inSharedMat:共用.mat.has(mm),
+          map: mm.map? mm.map.type : null, mapShared: mm.map? 共用.tex.has(mm.map):null}); }); });
+    return out; };
   G.setIdle=(sec)=>{ lastAtkAt=performance.now()*0.001-sec; return 1; };
   G.dirState=()=>({tf:dirArrowEl.style.transform, on:dirHintEl.className, txt:dirTxtEl.textContent, dbg:G._dir});
   G.lidRot=()=>{ const m=monsters.find(x=>x.kind==='mimic'); return m? +m.inner.userData.parts.hinge.rotation.x.toFixed(2) : null; };
@@ -8686,6 +8770,7 @@ function tick(){
     return WAVE.alive;
   };
   G.shadowMeshes=(function(){let n=0; monsters.forEach(m=>m.root.traverse(o=>{if(o.isMesh&&o.material&&o.material.map===blobTex)n++;})); return n;})();
+  }   // ← 診斷區塊結束
 
   // 假人：被擊中搖晃 / 倒下再站起
   dummies.forEach(d=>{
@@ -8744,7 +8829,12 @@ function tick(){
       m.inner.rotation.x=Math.min(Math.PI/2, m.deadT*3.2);
       m.root.position.y=groundY(m.root.position.x,m.root.position.z)-Math.min(0.55, m.deadT*0.7);
       if(m.proc) procAnim(m,dt); else m.mixer.update(dt);
-      if(m.deadT>1.7 && m.root.visible) m.root.visible=false;
+      if(m.deadT>1.7 && m.root.visible){
+        m.root.visible=false;
+        try{ if(m.mixer) m.mixer.uncacheRoot(m.inner); }catch(e){}
+        釋放血條(m);
+        回收(m.root);          // P0：倒地動畫結束就釋放，不再留到清波
+      }
       return;
     }
     // BOSS 二階段（血量 50% 以下狂暴）
@@ -9052,9 +9142,9 @@ tick();
 function resizeView(){
   camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth,innerHeight);
-  renderer.setPixelRatio(Math.min(devicePixelRatio||1, matchMedia('(pointer:coarse)').matches?1.8:2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio||1, matchMedia('(pointer:coarse)').matches?1.5:2));
 }
-addEventListener('resize',resizeView);
+addEventListener('resize',()=>{ G._pz=false; resizeView(); });
 addEventListener('orientationchange',()=>setTimeout(resizeView,250));
 })();
 </script>
