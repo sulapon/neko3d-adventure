@@ -5139,7 +5139,7 @@ scene.fog=new THREE.Fog(0x8fc3e8,26,68);
 
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
 const isTouch = matchMedia('(pointer:coarse)').matches;
-renderer.setPixelRatio(Math.min(devicePixelRatio||1, isTouch?1.8:2));
+renderer.setPixelRatio(Math.min(devicePixelRatio||1, isTouch?1.5:2));   // 手機降 DPR 省填充率
 renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -6206,9 +6206,13 @@ const blobTex=(()=>{
   const t=new THREE.CanvasTexture(c);
   return t;
 })();
+const _blobGeo={}; let _blobMat=null;
 function blobShadow(size){
-  const m=new THREE.Mesh(new THREE.PlaneGeometry(size,size),
-    new THREE.MeshBasicMaterial({map:blobTex,transparent:true,depthWrite:false}));
+  if(!_blobMat){ _blobMat=new THREE.MeshBasicMaterial({map:blobTex,transparent:true,depthWrite:false});
+    共用.mat.add(_blobMat); }
+  const k=size.toFixed(2);
+  if(!_blobGeo[k]){ _blobGeo[k]=new THREE.PlaneGeometry(size,size); 共用.geo.add(_blobGeo[k]); }
+  const m=new THREE.Mesh(_blobGeo[k], _blobMat);
   m.rotation.x=-Math.PI/2; m.position.y=0.035; m.renderOrder=3;
   return m;
 }
@@ -6681,7 +6685,8 @@ function mkPV(canvasId, viewId){
   const P={renderer:r, scene:sc, cam:cam, obj:holder, mixer:null, rot:0, tilt:0, zoom:1,
            fitD:3, dragging:false, bh:1.6, bw:0.6, viewId:viewId};
   P.setObj=function(obj2, clips2, idleRe){
-    while(P.obj.children.length) P.obj.remove(P.obj.children[0]);
+    if(P.mixer){ try{ P.mixer.stopAllAction(); P.mixer.uncacheRoot(P.mixer.getRoot()); }catch(e){} P.mixer=null; }
+    while(P.obj.children.length){ const old=P.obj.children[0]; P.obj.remove(old); 回收(old); }
     const bb2=new THREE.Box3().setFromObject(obj2);
     obj2.position.x-=(bb2.max.x+bb2.min.x)/2;
     obj2.position.z-=(bb2.max.z+bb2.min.z)/2;
@@ -6912,6 +6917,50 @@ function roundRect(x,rx,ry,w,h,r){
   x.arcTo(rx,ry,rx+w,ry,r);
   x.closePath();
 }
+// ===== 資源回收層（v1.71 補回 v1.65 的做法）=====
+// 共用：模板幾何／材質／貼圖／骨架，清場時一律不能 dispose
+const 共用={geo:new Set(), mat:new Set(), tex:new Set(), skel:new Set()};
+function 登記共用(root){
+  if(!root) return;
+  root.traverse(o=>{
+    if(o.geometry) 共用.geo.add(o.geometry);
+    const ms=Array.isArray(o.material)?o.material:[o.material];
+    ms.forEach(m=>{ if(!m) return; 共用.mat.add(m); if(m.map) 共用.tex.add(m.map); });
+    if(o.isSkinnedMesh && o.skeleton) 共用.skel.add(o.skeleton);
+  });
+}
+function 登記共用貼圖(){
+  try{ if(typeof blobTex!=='undefined' && blobTex) 共用.tex.add(blobTex); }catch(e){}
+  try{ if(typeof glowTex==='function'){ const g=glowTex(); if(g) 共用.tex.add(g); } }catch(e){}
+  try{ if(typeof _cGlowMat!=='undefined' && _cGlowMat && _cGlowMat.map) 共用.tex.add(_cGlowMat.map); }catch(e){}
+  try{ if(typeof _bGlowMat!=='undefined' && _bGlowMat && _bGlowMat.map) 共用.tex.add(_bGlowMat.map); }catch(e){}
+}
+function 回收(root){
+  if(!root) return;
+  root.traverse(o=>{
+    if(o.geometry && !共用.geo.has(o.geometry)){ try{ o.geometry.dispose(); }catch(e){} }
+    const ms=Array.isArray(o.material)?o.material:[o.material];
+    ms.forEach(m=>{ if(!m || 共用.mat.has(m)) return;
+      if(m.map && !共用.tex.has(m.map)){ try{ m.map.dispose(); }catch(e){} }
+      try{ m.dispose(); }catch(e){} });
+    // 骨骼矩陣貼圖：每隻怪一份，不 dispose 就是每隻漏一張
+    if(o.isSkinnedMesh && o.skeleton && !共用.skel.has(o.skeleton)){
+      try{ o.skeleton.dispose(); }catch(e){}
+    }
+  });
+  if(root.parent) root.parent.remove(root);
+}
+function 釋放血條(m){
+  try{
+    const b=m&&m.bar;
+    if(!b) return;
+    if(b.parent) b.parent.remove(b);
+    const u=b.userData||{};
+    if(u.tex && !共用.tex.has(u.tex)) u.tex.dispose();
+    if(b.material && !共用.mat.has(b.material)) b.material.dispose();
+  }catch(e){}
+}
+
 function makeBar(worldW){
   const c=document.createElement('canvas'); c.width=128; c.height=18;
   const tex=new THREE.CanvasTexture(c);
@@ -7059,6 +7108,10 @@ function loadStep(pct,label){
   }catch(e){}
 }
 loadStep(8,'載入貓耳少女…');
+// 解析完就把內嵌 base64 從 DOM 釋放（25MB 單檔省下約 15MB 字串常駐）
+function 釋放內嵌(id){
+  try{ const el=document.getElementById(id); if(el){ el.textContent=''; el.remove(); } }catch(e){}
+}
 function b64ToBuf(id){
   const bin=atob(document.getElementById(id).textContent.trim());
   const bytes=new Uint8Array(bin.length);
@@ -7321,7 +7374,7 @@ function spawnMonster(opts){
 }
 
 function clearMonsters(){
-  monsters.forEach(m=>{ scene.remove(m.root); });
+  monsters.forEach(m=>{ 釋放血條(m); 回收(m.root); });
   monsters.length=0;
 }
 function startWave(n){
@@ -7484,6 +7537,7 @@ function b64StrToBuf(b64){
 }
 function monAllDone(){
   skelReady=true;
+  登記共用貼圖();
   skelClipList=(MON_TPL.thief&&MON_TPL.thief.clips)||[];
   G.skelClips=skelClipList.map(c=>c.name+':'+c.duration.toFixed(2));
   G.monKinds=Object.keys(MON_TPL);
@@ -7494,11 +7548,14 @@ function loadMonList(){
   const raw=el?el.textContent.trim():'';
   let list=[];
   try{ list=JSON.parse(raw||'[]'); }catch(e){ G.monListErr=String(e); }
+  釋放內嵌('monlist');              // DOM 裡的 10MB base64 不再需要
   if(!list.length){ tplPending=0; monAllDone(); return; }
   tplPending=list.length;
   list.forEach(item=>{
     new THREE.GLTFLoader().parse(b64StrToBuf(item.b),'',function(gltf){
       MON_TPL[item.k]={scene:gltf.scene, clips:gltf.animations||[]};
+      登記共用(gltf.scene);          // 模板幾何／材質／貼圖列入白名單
+      item.b=null;                   // 解完就放掉 base64 字串
       G['mon_'+item.k]=(gltf.animations||[]).length;
       tplPending--; loadStep(LOADP+6,'載入怪物模型…');
       if(tplPending<=0) monAllDone();
@@ -7528,6 +7585,8 @@ let bottleProto=null;
     inner.position.sub(c2);                       // 以中心為原點
     const wrap=new THREE.Group(); wrap.add(inner);
     bottleProto=wrap;
+    登記共用(wrap);
+    釋放內嵌('bottle');
     G.bottleTpl='ok';
     loadStep(LOADP+4,'載入可樂瓶…');
   },function(e){ G.bottleTpl='err:'+e; });
@@ -7541,6 +7600,8 @@ let bottleProto=null;
     skelClipList=gltf.animations||[];
     G.skelClips=skelClipList.map(c=>c.name+':'+c.duration.toFixed(2));
     skelReady=true;
+    登記共用(gltf.scene);
+    釋放內嵌('skel');
     loadStep(LOADP+12,'載入骷髏怪…');
     maybeStart();
   },function(e){ G.skelError=String(e); });
@@ -7583,6 +7644,7 @@ loader.parse(b64ToArrayBuffer(document.getElementById('glb').textContent.trim())
     G.clips.push(clip.name+':'+clip.duration.toFixed(2));
   });
   G.actions=Object.keys(actions);
+  釋放內嵌('glb');                  // 主角 5MB base64 解完就從 DOM 釋放
   playerBar=makeBar(1.05);
   playerBar.position.y=1.875+0.30;
   player.add(playerBar);
@@ -8036,23 +8098,30 @@ function colaAssets(){
     metal:new THREE.MeshPhongMaterial({color:0xd8dde2,shininess:120,specular:0xffffff})
   };
 }
+let _cBand=null,_cBand2=null,_cBand2Mat=null,_cTop=null,_cBot=null,_cGlowMat=null,_bGlowMat=null;
+function colaShared(){                     // 投擲物幾何／材質只建一次
+  if(_cBand) return;
+  _cBand=new THREE.CylinderGeometry(0.159,0.159,0.13,14,1,true);
+  _cBand2=new THREE.CylinderGeometry(0.159,0.159,0.045,14,1,true);
+  _cBand2Mat=new THREE.MeshPhongMaterial({color:0xf2f2f2,shininess:60});
+  _cTop=new THREE.CylinderGeometry(0.145,0.155,0.03,14);
+  _cBot=new THREE.CylinderGeometry(0.155,0.145,0.03,14);
+  _cGlowMat=new THREE.SpriteMaterial({map:glowTex(),color:0xff6a6a,transparent:true,
+    opacity:0.55,depthWrite:false,blending:THREE.AdditiveBlending});
+  _bGlowMat=new THREE.SpriteMaterial({map:glowTex(),color:0xff8a8a,transparent:true,
+    opacity:0.42,depthWrite:false,blending:THREE.AdditiveBlending});
+  共用.geo.add(_cBand); 共用.geo.add(_cBand2); 共用.geo.add(_cTop); 共用.geo.add(_cBot);
+  共用.mat.add(_cBand2Mat); 共用.mat.add(_cGlowMat); 共用.mat.add(_bGlowMat);
+}
 function makeColaMesh(){
-  colaAssets();
+  colaAssets(); colaShared();
   const g=new THREE.Group();
   const body=new THREE.Mesh(colaGeo,colaMats.body); g.add(body);
-  const band=new THREE.Mesh(new THREE.CylinderGeometry(0.159,0.159,0.13,14,1,true),colaMats.band);
-  band.position.y=0.018; g.add(band);
-  const band2=new THREE.Mesh(new THREE.CylinderGeometry(0.159,0.159,0.045,14,1,true),
-    new THREE.MeshPhongMaterial({color:0xf2f2f2,shininess:60}));
-  band2.position.y=-0.12; g.add(band2);
-  const top=new THREE.Mesh(new THREE.CylinderGeometry(0.145,0.155,0.03,14),colaMats.metal);
-  top.position.y=0.238; g.add(top);
-  const bot=new THREE.Mesh(new THREE.CylinderGeometry(0.155,0.145,0.03,14),colaMats.metal);
-  bot.position.y=-0.238; g.add(bot);
-  // 微光暈，讓投擲物在小螢幕也看得見
-  const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex(),color:0xff6a6a,
-    transparent:true,opacity:0.55,depthWrite:false,blending:THREE.AdditiveBlending}));
-  glow.scale.setScalar(1.15); g.add(glow);
+  const band=new THREE.Mesh(_cBand,colaMats.band); band.position.y=0.018; g.add(band);
+  const band2=new THREE.Mesh(_cBand2,_cBand2Mat); band2.position.y=-0.12; g.add(band2);
+  const top=new THREE.Mesh(_cTop,colaMats.metal); top.position.y=0.238; g.add(top);
+  const bot=new THREE.Mesh(_cBot,colaMats.metal); bot.position.y=-0.238; g.add(bot);
+  const glow=new THREE.Sprite(_cGlowMat); glow.scale.setScalar(1.15); g.add(glow);
   return g;
 }
 function throwCola(mul, heavy){
@@ -8261,10 +8330,9 @@ function bottleAssets(){
 }
 function makeBottleMesh(){
   if(bottleProto){                     // 有 3D 模型就用真的瓶子
+    colaShared();
     const g=bottleProto.clone(true);
-    const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex(),color:0xff8a8a,
-      transparent:true,opacity:0.42,depthWrite:false,blending:THREE.AdditiveBlending}));
-    glow.scale.setScalar(0.55); g.add(glow);
+    const glow=new THREE.Sprite(_bGlowMat); glow.scale.setScalar(0.55); g.add(glow);
     return g;
   }
   bottleAssets();
@@ -8506,6 +8574,7 @@ function setPause(v){
   if(paused) stopMusic(0.3);
   else if(!musicMuted) startMusic();
   if(!paused) clock.getDelta();      // 丟掉暫停期間累積的時間
+  G.pvDirty=true;                    // 恢復或尺寸變動後補畫一帧
   G.paused=paused;
 }
 pauseBtn.addEventListener('click',()=>setPause(!paused));
@@ -8525,7 +8594,8 @@ function tick(){
   requestAnimationFrame(tick);
   const dtRaw=Math.min(clock.getDelta(),.1);
   const dt=dtRaw*autoSpd;   // 遊戲整體速度倍率（×1／×2／×3，怪物與玩家同步加快）
-  if(paused || G.gated){ renderer.render(scene,camera);
+  if(paused || G.gated){
+    if(G.pvDirty!==false){ renderer.render(scene,camera); G.pvDirty=false; }   // 只補畫一次
     if(G.statsOpen||G.monOpen){ try{ renderPreview(Math.min(clock.getDelta(),0.05)); }catch(e){} }
     return; }   // 暫停 / 未全屏橫屏 → 凍結
   if(hitStop>0){ hitStop-=dt; renderer.render(scene,camera); return; }   // 命中停頓
@@ -8715,6 +8785,11 @@ function tick(){
     return {x:+m.root.position.x.toFixed(2), z:+m.root.position.z.toFixed(2), hp:+m.hp.toFixed(1), maxHp:+m.maxHp.toFixed(1)}; };
   G.pPos=()=>({x:+player.position.x.toFixed(2), z:+player.position.z.toFixed(2), f:+facing.toFixed(2)});
   G.setHp=(v)=>{ playerHp=Math.max(1, Math.min(maxHp(), v)); return +playerHp.toFixed(1); };
+  G.mem=()=>({geo:renderer.info.memory.geometries, tex:renderer.info.memory.textures,
+    calls:renderer.info.render.calls, tris:renderer.info.render.triangles,
+    scene:scene.children.length, mons:monsters.length, colas:colas.length,
+    heap:performance.memory?+(performance.memory.usedJSHeapSize/1048576).toFixed(1):null,
+    shared:{geo:共用.geo.size, mat:共用.mat.size, tex:共用.tex.size}});
   G.startWave=(n)=>{ startWave(n); return WAVE.n; };   // 驗證用
   G.openStats=()=>{ openStats(); return document.getElementById('statsBody').textContent.length; };
   G.statsText=()=>document.getElementById('statsBody').textContent;
@@ -8818,7 +8893,10 @@ function tick(){
       if(m.proc) procAnim(m,dt);
       else if(m.static) staticAnim(m,dt);
       else m.mixer.update(dt);
-      if(m.deadT>1.7 && m.root.visible) m.root.visible=false;
+      if(m.deadT>1.7 && !m.freed){
+        m.freed=true;                       // 倒地動畫結束就釋放，不再留到清波
+        釋放血條(m); 回收(m.root);
+      }
       return;
     }
     // BOSS 二階段（血量 40% 以下狂暴）
@@ -8978,6 +9056,7 @@ function tick(){
     }
     if(m.proc) procAnim(m,dt); else if(m.static) staticAnim(m,dt); else m.mixer.update(dt);
   });
+  for(let i=monsters.length-1;i>=0;i--){ if(monsters[i].freed) monsters.splice(i,1); }   // 已回收的不再進 AI 迴圈
   if(hurtT>0){ hurtT-=dt; hurtEl.style.opacity=hurtT>0?String(Math.min(0.85,hurtT*2)):'0'; }
   else if(hurtEl.style.opacity!=='0') hurtEl.style.opacity='0';
   if(toastT>0){ toastT-=dt; if(toastT<=0) toastEl.style.opacity='0'; }
@@ -9194,7 +9273,7 @@ tick();
 function resizeView(){
   camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth,innerHeight);
-  renderer.setPixelRatio(Math.min(devicePixelRatio||1, matchMedia('(pointer:coarse)').matches?1.8:2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio||1, matchMedia('(pointer:coarse)').matches?1.5:2));
 }
 addEventListener('resize',resizeView);
 addEventListener('orientationchange',()=>setTimeout(resizeView,250));
